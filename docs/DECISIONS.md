@@ -100,3 +100,17 @@ as in Microsoft's unit testing guidance.
 base file. Enforcing it in the build means conventions are checked, not hoped
 for. Beyond Microsoft's defaults we only make braces mandatory (Microsoft
 prefers them but does not enforce them).
+
+## D-012 Package versions pinned
+
+**Chose** every package added with an explicit version:
+`Microsoft.AspNetCore.OpenApi`, `Microsoft.EntityFrameworkCore.Sqlite` and
+`Microsoft.AspNetCore.Mvc.Testing` at 10.0.15 (latest .NET 10 patch);
+`Swashbuckle.AspNetCore.SwaggerUI` and `Microsoft.Extensions.TimeProvider.Testing`
+at 11.0.1 (both ship a net10.0 build).
+**Considered** the template's versions and unpinned `dotnet package add`;
+suppressing the vulnerability warning; moving to .NET 11.
+**Why** the webapi template's OpenApi 10.0.8 depends on a vulnerable
+`Microsoft.OpenApi` 2.0.0 (GHSA-v5pm-xwqc-g5wc), which fails restore with
+warnings as errors. Unpinned, EF Core Sqlite and Mvc.Testing resolve to
+11.0.0, which needs .NET 11. Pinning makes the setup repeatable.

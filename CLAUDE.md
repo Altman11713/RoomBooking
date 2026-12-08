@@ -51,6 +51,7 @@ dotnet run --project src/RoomBooking.Api     # then open /swagger
   clock directly; inject `TimeProvider`.
 - Errors are problem details (`Results.Problem`, `Results.ValidationProblem`)
   with the status codes from the spec.
+- No `partial` classes.
 - Never suppress a warning without a comment saying why.
 
 ## Tests

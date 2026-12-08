@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+
+# IDE files (Rider, Visual Studio, VS Code)
+.idea/
+.vs/
+.vscode/
+*.user
+
+# SQLite database files created when the API runs
+*.db
+*.db-shm
+*.db-wal
+
+# Personal Claude Code settings
+.claude/settings.local.json

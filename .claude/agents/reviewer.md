@@ -17,7 +17,7 @@ cannot check:
 2. **Spec to code**: for each rule ID in scope, find the code that enforces it
    and the test that covers it. Does the test really check the rule, or only
    run near it? Are boundaries tested (start equal to now, back-to-back,
-   100 characters)?
+   100 characters and anything along those lines)?
 3. **Code to spec**: behaviour no rule asks for, such as extra validation,
    other status codes or other error shapes.
 4. **CLAUDE.md**: thin endpoints, rules in services or domain types, the

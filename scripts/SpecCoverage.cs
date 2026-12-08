@@ -1,3 +1,8 @@
+#:property PublishAot=false
+// PublishAot=false: a file-based app defaults to native AOT, which pulls in a
+// compiler package with a known vulnerability (NU1903, an error here). We never
+// publish this script, so AOT is not needed.
+
 // Checks that every rule in docs/specs has at least one test, and that every
 // test points to a rule that exists.
 //

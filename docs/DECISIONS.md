@@ -88,3 +88,15 @@ type gives a single 400 problem details, the framework's default (BOOK-15).
 field in `errors`, like the other validation errors.
 **Why** per-field reporting needs custom JSON handling for a case a normal
 client never hits. Found by the spec-critic review.
+
+## D-011 Code style: Microsoft's conventions, enforced by the build
+
+**Chose** Microsoft's default `.editorconfig` (`dotnet new editorconfig`),
+unchanged, plus a short project section that turns the rules we enforce into
+warnings; warnings fail the build. Tests named `Method_Scenario_ExpectedResult`,
+as in Microsoft's unit testing guidance.
+**Considered** a hand-picked list of rules (first draft); house style.
+**Why** a recognised standard needs no defending, and anyone can regenerate the
+base file. Enforcing it in the build means conventions are checked, not hoped
+for. Beyond Microsoft's defaults we only make braces mandatory (Microsoft
+prefers them but does not enforce them).

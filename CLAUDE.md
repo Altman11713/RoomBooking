@@ -56,7 +56,10 @@ dotnet run --project src/RoomBooking.Api     # then open /swagger
 ## Tests
 
 - A test that covers a rule carries `[Trait("Spec", "BOOK-07")]`.
-- Names say the behaviour: `Create_returns_409_when_booking_overlaps_existing`.
+- Names follow Microsoft's `Method_Scenario_ExpectedResult`:
+  `CreateBooking_OverlapsExistingBooking_Returns409`.
+- Code style and naming follow Microsoft's conventions, enforced by
+  `.editorconfig`; the build fails on a violation.
 - Arrange / Act / Assert, separated by blank lines.
 - Fixed time from `FakeTimeProvider`, never the real clock.
 - `Unit/` for pure logic, `Api/` for tests over HTTP (fresh SQLite database

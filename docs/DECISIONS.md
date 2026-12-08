@@ -1,73 +1,81 @@
 # Decisions
 
-Short log of choices between real alternatives. Newest last. Each entry:
-what we chose, what else we considered, and why.
+Choices between real alternatives. Newest last. Each entry: what we chose,
+what else we considered, and why.
 
 ## D-001 Half-open time slots
 
 **Chose** `[start, end)`. **Considered** closed `[start, end]`.
-**Why** back-to-back meetings (09–10, 10–11) must not conflict, and half-open
-intervals make that fall out of one simple comparison.
+**Why** back-to-back meetings (09–10, 10–11) must not conflict. With
+half-open slots that follows from one comparison:
+`a.start < b.end && b.start < a.end`.
 
-## D-002 Offsets required, UTC stored
+## D-002 Offsets required; times stored and returned in UTC
 
-**Chose** refuse times without an offset; store and return UTC.
-**Considered** reading offset-less times as server-local time.
-**Why** the meaning of a booking must not depend on where the server runs.
-Storing UTC makes comparison and ordering plain.
+**Chose** refuse times without an offset; use `DateTimeOffset`; store and
+return UTC.
+**Considered** reading a time without an offset as server-local time;
+keeping the client's original offset.
+**Why** a booking's meaning must not depend on where the server runs. UTC
+makes comparing and ordering plain, and EF Core's SQLite provider cannot
+compare `DateTimeOffset` values in SQL unless they are stored uniformly.
 
-## D-003 Cancel deletes
+## D-003 Records for request and response types
 
-**Chose** hard delete. **Considered** a `Cancelled` status.
-**Why** nothing in scope needs the history; a status would add a filter to
-every query and a new class of bugs (forgetting the filter).
+**Chose** `record` types, separate from the EF entities.
+**Considered** classes with `get; set;`; anonymous objects; returning the EF
+entities.
+**Why** they are immutable data carriers with value equality: short to
+write, and tests can compare whole objects. Separate from entities so the
+API shape does not depend on the database and clients cannot set fields such
+as `id` or `createdAt`.
 
-## D-004 Enforcing "no overlap" under concurrent requests (BOOK-11)
+## D-004 `TimeProvider` for the current time
 
-**Chose** one `SemaphoreSlim(1, 1)` in the booking service, held around
-"check for overlap + insert".
-**Considered**
-- A serializable database transaction. Correct across instances, but SQLite
-  locking behaviour with EF Core needs care and makes the code less obvious.
-- A database constraint. SQLite has no exclusion constraint for ranges
-  (PostgreSQL does: `EXCLUDE USING gist`).
-**Why** the API runs as one instance (out of scope: scaling out), so an
-in-process lock is enough, easy to read and easy to test. **Limit:** with more
-than one instance this stops working; the move then is PostgreSQL with an
-exclusion constraint, and the lock goes away.
+**Chose** inject `TimeProvider`; `FakeTimeProvider` in tests.
+**Considered** calling `DateTimeOffset.UtcNow`; an own `IClock` interface.
+**Why** rules that depend on "now" must be testable at exact boundaries
+(start equal to now). `TimeProvider` is built into .NET and comes with a
+ready-made fake.
 
-## D-005 SQLite
+## D-005 No time-window filter on a room's bookings
 
-**Chose** SQLite through EF Core. **Considered** EF in-memory provider, SQL Server.
-**Why** a real relational database with no install. The EF in-memory provider
-does not behave like a real database (no transactions), so tests could pass
-for the wrong reason.
+**Chose** `GET /rooms/{roomId}/bookings` returns all of the room's bookings.
+**Considered** optional `from` / `to` query parameters.
+**Why** keeps the project small: the filter adds three rules, its own
+validation and an encoding trap (`+` in a query string reads as a space).
+Listed as a possible future feature in the spec.
 
-## D-006 Swagger UI on the built-in OpenAPI document
+## D-006 No maximum booking length
 
-**Chose** `Microsoft.AspNetCore.OpenApi` for the document and
-`Swashbuckle.AspNetCore.SwaggerUI` only for the page.
-**Considered** full Swashbuckle; Scalar.
-**Why** the built-in package is what the .NET template uses now; Swagger UI is
-the page most people know.
+**Chose** any length is allowed. **Considered** a maximum of 8 hours; "start
+and end on the same day".
+**Why** the task does not ask for it and it adds a rule. A limit would catch
+typos (end a month too late), so it is listed as a possible future feature.
+"Same day" was rejected because a day depends on the time zone.
 
-## D-007 Room ids are ints, booking ids are Guids
+## D-007 Cancelling deletes the booking
 
-**Why** rooms are fixed seed data and readable ids help when trying the API
-(`/rooms/1/bookings`). Bookings are created by clients, so ids should not be
-guessable or depend on insert order.
+**Chose** hard delete. **Considered** a `Cancelled` status (soft delete).
+**Why** nothing in scope needs the history. A status would have to be
+filtered in every query (overlap check, list, get), and forgetting it once
+means a cancelled booking still blocks its room.
 
-## D-008 Package versions pinned to the .NET 10 line
+## D-008 A missing `roomId` is a validation error
 
-**Chose** `Microsoft.AspNetCore.OpenApi`, `Microsoft.EntityFrameworkCore.Sqlite`
-and `Microsoft.AspNetCore.Mvc.Testing` at 10.0.15, the latest .NET 10 patch.
-`Swashbuckle.AspNetCore.SwaggerUI` and `Microsoft.Extensions.TimeProvider.Testing`
-are left at 11.0.1, because both ship a net10.0 build.
-**Considered** suppressing NU1903, which hides a real vulnerability; adding a
-direct reference to a patched `Microsoft.OpenApi`, which adds a package;
-moving to .NET 11, which is not the agreed stack.
-**Why** the template's OpenApi 10.0.8 depends on `Microsoft.OpenApi` 2.0.0
-(GHSA-v5pm-xwqc-g5wc, fixed in 2.7.5), and with warnings as errors the restore
-fails. OpenApi 10.0.15 requires `Microsoft.OpenApi` 2.13.0 or later. Without a
-version, `dotnet add package` picks EF Core and Mvc.Testing 11.0.0, which only
-support net11.0.
+**Chose** a missing `roomId` gives 400 with an error on `roomId` (BOOK-01).
+**Considered** treating it as an unknown room (404).
+**Why** "you did not say which room" and "that room does not exist" are
+different mistakes, and the client should see which one it made. Cost: the
+request reads `roomId` as `int?`, plus one check.
+
+## D-009 A conflict (409) returns a plain message
+
+**Chose** the 409 is a problem details message such as "Room 1 is already
+booked for part of this time." (BOOK-07).
+**Considered** listing every conflicting booking; listing only their ids and
+times.
+**Why** simplest, and the client can find free slots with
+`GET /rooms/{roomId}/bookings`. Hiding names would protect nothing, since
+without login anyone can list a room's bookings. Listed as a possible future
+feature.

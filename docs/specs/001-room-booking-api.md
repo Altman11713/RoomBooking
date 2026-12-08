@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Rule prefixes | `ROOM`, `BOOK`, `LIST`, `CANCEL` |
 | Last changed | 2026-12-08 |
 
@@ -76,9 +76,14 @@ Seed rooms:
 - Time slots are **half-open: `[start, end)`**. A booking from 09:00 to 10:00
   covers 09:00 up to, but not including, 10:00. Two slots overlap when
   `a.start < b.end && b.start < a.end`. See D-001.
-- Times sent by clients **must include an offset** (`Z` or `±hh:mm`). A time
-  without one is refused, not guessed. See D-002.
-- Times are compared as instants, stored in UTC and returned in UTC (`Z`).
+- Times sent by clients **must be ISO 8601 with an offset**:
+  `yyyy-MM-ddTHH:mm:ss`, optional fractional seconds, then `Z` or `±hh:mm`,
+  for example `2026-12-10T10:00:00+01:00`. Anything else, including a time
+  without an offset or a format that depends on the server's language
+  settings, is refused, not guessed. See D-002.
+- Fractional seconds are kept as sent.
+- Times are compared as instants, stored in UTC and returned in UTC with `Z`,
+  for example `2026-12-10T09:00:00Z`.
 
 ## Rules
 
@@ -88,17 +93,18 @@ Seed rooms:
 |---|---|---|
 | BOOK-01 | `roomId` is required. | 400, error on `roomId` |
 | BOOK-02 | `start` must be strictly before `end`. | 400, error on `end` |
-| BOOK-03 | `start` and `end` must be valid times that include an offset (`Z` or `±hh:mm`). A time without an offset is refused, not guessed. | 400, error on the field |
+| BOOK-03 | `start` and `end` are required and must be ISO 8601 times with an offset (see *Time model*). | 400, error on the field |
 | BOOK-04 | `start` must not be before the current time. `start` equal to the current time is allowed. | 400, error on `start` |
-| BOOK-05 | `bookedBy` is required. It is trimmed, the trimmed value must be 1–100 characters, and the trimmed value is stored. | 400, error on `bookedBy` |
+| BOOK-05 | `bookedBy` is required. It is trimmed of all whitespace at both ends (`string.Trim()`), the trimmed value must be 1–100 characters long (`string.Length`), and the trimmed value is stored. | 400, error on `bookedBy` |
 | BOOK-06 | `roomId` must refer to an existing room. | 404 |
 | BOOK-07 | A booking is refused if it overlaps any existing booking for the same room (see *Time model*). The response is a problem details message; it does not list the conflicting bookings. | 409 |
 | BOOK-08 | Back-to-back bookings are allowed: a booking may start exactly when another ends, or end exactly when another starts. | – |
 | BOOK-09 | Bookings in different rooms never conflict. | – |
 | BOOK-10 | Times are compared as instants, whatever offset they were sent with: `10:30+01:00` and `09:30Z` are the same time. Times are returned in UTC (`Z`). | – |
-| BOOK-11 | When several overlapping requests for the same room arrive at the same time, exactly one succeeds and the others get 409. Overlapping bookings are never stored. | 409 |
+| BOOK-11 | When several overlapping requests for the same room arrive at the same time, for the same slot or for different slots that overlap, exactly one succeeds and the others get 409. Overlapping bookings are never stored. | 409 |
 | BOOK-12 | A created booking returns 201, a `Location: /bookings/{id}` header and the booking in the body. `createdAt` is the current time. | – |
-| BOOK-13 | Checks run in this order, and the first failing step decides the response: (1) input, BOOK-01 to BOOK-05, with all field errors returned together; (2) room exists, BOOK-06; (3) overlap, BOOK-07. | – |
+| BOOK-13 | Checks run in this order, and the first failing step decides the response: (0) the body can be read, BOOK-15; (1) input, BOOK-01 to BOOK-05, with all field errors returned together; (2) room exists, BOOK-06; (3) overlap, BOOK-07. Within step 1, BOOK-02 and BOOK-04 are checked only when the times they compare passed BOOK-03. | – |
+| BOOK-15 | A body that is empty, is not valid JSON, or has a field of the wrong JSON type (for example `"roomId": "one"`) gives 400 problem details. Errors are not reported per field. Unknown properties, including `id` and `createdAt`, are ignored. | 400 |
 
 ### Reading a booking: `GET /bookings/{id}`
 
@@ -111,14 +117,14 @@ Seed rooms:
 | ID | Rule | On violation |
 |---|---|---|
 | LIST-01 | Returns all of the room's bookings, past and future, ordered by `start` ascending. A room with no bookings gives an empty list. | – |
-| LIST-02 | `roomId` must refer to an existing room. | 404 |
+| LIST-02 | `roomId` must refer to an existing room. A `roomId` that is not an integer also gives 404. | 404 |
 
 ### Cancelling a booking: `DELETE /bookings/{id}`
 
 | ID | Rule | On violation |
 |---|---|---|
 | CANCEL-01 | Deletes the booking and returns 204 with no body. Past bookings can be cancelled too. | – |
-| CANCEL-02 | An unknown id, or one already cancelled, gives 404. | 404 |
+| CANCEL-02 | An unknown id, one that is not a valid Guid, or one already cancelled gives 404. | 404 |
 | CANCEL-03 | A cancelled booking no longer blocks its time slot. | – |
 
 ### Rooms: `GET /rooms`
@@ -191,18 +197,24 @@ Request
 { "title": "Booking conflict", "status": 409, "detail": "Room 1 is already booked for part of this time." }
 ```
 
+`400` for an unreadable body (BOOK-15): problem details with `status` 400,
+without an `errors` field.
+
 ### `GET /bookings/{id}`
 
-`200` with a booking as in the `201` above, or `404`.
+`200` with a booking as in the `201` above, or `404`:
+```json
+{ "title": "Booking not found", "status": 404, "detail": "Booking 3f2c9a4e-8d1b-4c3e-9a77-1b2f3c4d5e6f does not exist." }
+```
 
 ### `GET /rooms/{roomId}/bookings`
 
-`200` with an array of bookings as above (possibly empty), or `404` for an
-unknown room.
+`200` with an array of bookings as above (possibly empty), or `404` with
+`"title": "Room not found"`.
 
 ### `DELETE /bookings/{id}`
 
-`204` with no body, or `404`.
+`204` with no body, or `404` with `"title": "Booking not found"`.
 
 ## Acceptance cases
 
@@ -215,7 +227,7 @@ before the step; "no bookings" means none.
 
 | # | Given | When | Then | Rules |
 |---|---|---|---|---|
-| 1 | A | book room 1, 10:00–11:00Z | 201, `Location` points to the new booking, `createdAt` is 08:00:00Z | BOOK-08, BOOK-12 |
+| 1 | A | book room 1, 10:00–11:00Z; the request also sends an `id` and a `createdAt` | 201, `Location` points to the new booking; the sent `id` and `createdAt` are ignored, `createdAt` is 08:00:00Z | BOOK-08, BOOK-12, BOOK-15 |
 | 2 | A | book room 1, 08:00–09:00Z | 201 | BOOK-08, BOOK-04 |
 | 3 | A | book room 1, 09:30–10:30Z (overlaps the end of A) | 409 | BOOK-07 |
 | 4 | A | book room 1, 08:30–09:30Z (overlaps the start of A) | 409 | BOOK-07 |
@@ -224,35 +236,43 @@ before the step; "no bookings" means none.
 | 7 | A | book room 1, 09:00–10:00Z (same as A) | 409 | BOOK-07 |
 | 8 | A | book room 2, 09:00–10:00Z | 201 | BOOK-09 |
 | 9 | A | book room 1, 10:30+01:00 to 11:00+01:00 (= 09:30–10:00Z) | 409 | BOOK-10 |
-| 10 | no bookings | book room 1, 10:00+01:00 to 11:00+01:00 | 201, response `start` is 09:00:00Z and `end` is 10:00:00Z | BOOK-10 |
-| 11 | no bookings | book without `roomId` | 400, error on `roomId` | BOOK-01 |
-| 12 | no bookings | book room 1, 10:00–10:00Z (start = end) | 400, error on `end` | BOOK-02 |
-| 13 | no bookings | book room 1, 11:00–10:00Z (end before start) | 400, error on `end` | BOOK-02 |
-| 14 | no bookings | book with start `2026-12-10T11:00:00` (no offset) | 400, error on `start` | BOOK-03 |
-| 15 | no bookings | book with start `tomorrow` | 400, error on `start` | BOOK-03 |
-| 16 | no bookings | book room 1, 07:59–08:30Z (start before now) | 400, error on `start` | BOOK-04 |
-| 17 | no bookings | book room 1, 08:00–08:30Z (start = now) | 201 | BOOK-04 |
-| 18 | no bookings | `bookedBy` missing, `""` or `"   "` | 400, error on `bookedBy` | BOOK-05 |
-| 19 | no bookings | `bookedBy` of 101 characters | 400, error on `bookedBy` | BOOK-05 |
-| 20 | no bookings | `bookedBy` of exactly 100 characters | 201 | BOOK-05 |
-| 21 | no bookings | `bookedBy` = `"  Florin "` | 201, stored and returned as `"Florin"` | BOOK-05 |
-| 22 | no bookings | book room 99 | 404 | BOOK-06 |
-| 23 | no bookings | book room 99, end before start, empty `bookedBy` | 400 with errors on `end` and `bookedBy`, not 404 | BOOK-13 |
-| 24 | A | book room 1, 09:30–10:30Z, empty `bookedBy` | 400, not 409 | BOOK-13 |
-| 25 | no bookings | 20 requests for room 1, 12:00–13:00Z, sent in parallel | exactly one 201, nineteen 409, one booking stored | BOOK-11 |
-| 26 | A | `GET /bookings/{A.id}` | 200, booking A | BOOK-14 |
-| 27 | no bookings | `GET /bookings/{random Guid}` | 404 | BOOK-14 |
-| 28 | no bookings | `GET /bookings/abc` | 404 | BOOK-14 |
-| 29 | B created first, then A | list room 1 | [A, B] (by `start`, not by creation) | LIST-01 |
-| 30 | A, current time moved to 12:00Z | list room 1 | [A] (past bookings are listed) | LIST-01 |
-| 31 | A | list room 2 | [] | LIST-01 |
-| 32 | no bookings | list room 99 | 404 | LIST-02 |
-| 33 | A | `DELETE /bookings/{A.id}` | 204; `GET` A then gives 404 | CANCEL-01 |
-| 34 | A, current time moved to 12:00Z | `DELETE /bookings/{A.id}` | 204 (past bookings can be cancelled) | CANCEL-01 |
-| 35 | A | `DELETE` A twice | second call gives 404 | CANCEL-02 |
-| 36 | no bookings | `DELETE /bookings/{random Guid}` | 404 | CANCEL-02 |
-| 37 | A cancelled | book room 1, 09:00–10:00Z | 201 | CANCEL-03 |
-| 38 | no bookings | `GET /rooms` | Aalborg, Aarhus, Esbjerg, Odense | ROOM-01 |
+| 10 | no bookings | book room 1, 10:00+01:00 to 11:00+01:00 | 201, response `start` is `2026-12-10T09:00:00Z` and `end` is `2026-12-10T10:00:00Z` | BOOK-10 |
+| 11 | no bookings | book room 1, `2026-12-10T10:00:00.5Z` to 11:00Z | 201, response `start` is `2026-12-10T10:00:00.5Z` | BOOK-10 |
+| 12 | no bookings | book without `roomId` | 400, error on `roomId` | BOOK-01 |
+| 13 | no bookings | book room 1, 10:00–10:00Z (start = end) | 400, error on `end` | BOOK-02 |
+| 14 | no bookings | book room 1, 11:00–10:00Z (end before start) | 400, error on `end` | BOOK-02 |
+| 15 | no bookings | book with start `2026-12-10T11:00:00` (no offset) | 400, error on `start` | BOOK-03 |
+| 16 | no bookings | book with start `tomorrow` | 400, error on `start` | BOOK-03 |
+| 17 | no bookings | book with start `12/10/2026 11:00 +01:00` (not ISO 8601) | 400, error on `start` | BOOK-03 |
+| 18 | no bookings | book without `end` | 400, error on `end` | BOOK-03 |
+| 19 | no bookings | book room 1, 07:59–08:30Z (start before now) | 400, error on `start` | BOOK-04 |
+| 20 | no bookings | book room 1, 08:00–08:30Z (start = now) | 201 | BOOK-04 |
+| 21 | no bookings | `bookedBy` missing, `""`, `"   "` or `"\t\n"` | 400, error on `bookedBy` | BOOK-05 |
+| 22 | no bookings | `bookedBy` of 101 characters | 400, error on `bookedBy` | BOOK-05 |
+| 23 | no bookings | `bookedBy` of exactly 100 characters | 201 | BOOK-05 |
+| 24 | no bookings | `bookedBy` = `"  Florin "` | 201, stored and returned as `"Florin"` | BOOK-05 |
+| 25 | no bookings | book room 99 | 404 | BOOK-06 |
+| 26 | no bookings | book room 99, end before start, empty `bookedBy` | 400 with errors on `end` and `bookedBy`, not 404 | BOOK-13 |
+| 27 | A | book room 1, 09:30–10:30Z, empty `bookedBy` | 400, not 409 | BOOK-13 |
+| 28 | no bookings | book room 1, start `tomorrow`, end 10:00Z, empty `bookedBy` | 400 with errors on `start` and `bookedBy` only (no error from BOOK-02 or BOOK-04) | BOOK-13 |
+| 29 | no bookings | body `not json`; body empty; body with `"roomId": "one"` | 400 each, no `errors` field | BOOK-15 |
+| 30 | no bookings | 20 requests for room 1, 12:00–13:00Z, released together by one start signal | exactly one 201, nineteen 409, one booking stored | BOOK-11 |
+| 31 | no bookings | two requests for room 1, 12:00–13:00Z and 12:30–13:30Z, released together | one 201, one 409, one booking stored | BOOK-11 |
+| 32 | A | `GET /bookings/{A.id}` | 200, booking A | BOOK-14 |
+| 33 | no bookings | `GET /bookings/{random Guid}` | 404 | BOOK-14 |
+| 34 | no bookings | `GET /bookings/abc` | 404 | BOOK-14 |
+| 35 | B created first, then A | list room 1 | [A, B] (by `start`, not by creation) | LIST-01 |
+| 36 | A, current time moved to 12:00Z | list room 1 | [A] (past bookings are listed) | LIST-01 |
+| 37 | A | list room 2 | [] | LIST-01 |
+| 38 | no bookings | list room 99 | 404 | LIST-02 |
+| 39 | no bookings | list room `abc` | 404 | LIST-02 |
+| 40 | A | `DELETE /bookings/{A.id}` | 204; `GET` A then gives 404 | CANCEL-01 |
+| 41 | A, current time moved to 12:00Z | `DELETE /bookings/{A.id}` | 204 (past bookings can be cancelled) | CANCEL-01 |
+| 42 | A | `DELETE` A twice | second call gives 404 | CANCEL-02 |
+| 43 | no bookings | `DELETE /bookings/{random Guid}` | 404 | CANCEL-02 |
+| 44 | no bookings | `DELETE /bookings/abc` | 404 | CANCEL-02 |
+| 45 | A cancelled | book room 1, 09:00–10:00Z | 201 | CANCEL-03 |
+| 46 | no bookings | `GET /rooms` | Aalborg, Aarhus, Esbjerg, Odense | ROOM-01 |
 
 ## Decisions
 

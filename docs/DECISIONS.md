@@ -79,3 +79,12 @@ times.
 `GET /rooms/{roomId}/bookings`. Hiding names would protect nothing, since
 without login anyone can list a room's bookings. Listed as a possible future
 feature.
+
+## D-010 An unreadable request body gives one 400, not per-field errors
+
+**Chose** a body that is empty, not JSON, or has a field of the wrong JSON
+type gives a single 400 problem details, the framework's default (BOOK-15).
+**Considered** reading every field leniently and reporting wrong types per
+field in `errors`, like the other validation errors.
+**Why** per-field reporting needs custom JSON handling for a case a normal
+client never hits. Found by the spec-critic review.

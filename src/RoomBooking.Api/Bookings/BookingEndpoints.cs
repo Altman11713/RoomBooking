@@ -10,8 +10,15 @@ public static class BookingEndpoints
 
         // {id:guid}: an id that isn't a Guid doesn't match the route, so it gets 404 (BOOK-14).
         app.MapGet("/bookings/{id:guid}", GetBookingAsync);
+
+        // Lives with the bookings: it returns bookings and uses BookingService.
+        app.MapGet("/rooms/{roomId:int}/bookings", ListRoomBookingsAsync);
         return app;
     }
+
+    private static async Task<IResult> ListRoomBookingsAsync(
+        int roomId, BookingService bookings, CancellationToken cancellationToken) =>
+        Results.Ok(await bookings.ListForRoomAsync(roomId, cancellationToken));
 
     private static async Task<IResult> GetBookingAsync(
         Guid id, BookingService bookings, CancellationToken cancellationToken)

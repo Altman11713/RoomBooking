@@ -58,6 +58,17 @@ public class BookingService(RoomBookingDbContext db, TimeProvider time, BookingW
         }
     }
 
+    /// <summary>All of a room's bookings, past and future, earliest first (LIST-01).</summary>
+    public async Task<List<BookingResponse>> ListForRoomAsync(int roomId, CancellationToken cancellationToken)
+    {
+        var bookings = await db.Bookings
+            .Where(booking => booking.RoomId == roomId)
+            .ToListAsync(cancellationToken);
+
+        // Sorted in C#: SQLite can't sort DateTimeOffset values (D-023).
+        return [.. bookings.OrderBy(booking => booking.Start).Select(BookingResponse.From)];
+    }
+
     /// <summary>The booking with this id, or null if there is none (BOOK-14).</summary>
     public async Task<BookingResponse?> GetAsync(Guid id, CancellationToken cancellationToken)
     {

@@ -135,3 +135,14 @@ to .NET 11. But the webapi template's OpenApi 10.0.8 depends on
 (GHSA-v5pm-xwqc-g5wc). With warnings as errors, that fails the restore. Left
 unpinned, EF Core Sqlite and Mvc.Testing resolve to 11.0.0, which needs
 .NET 11. Pinning everything makes the setup repeatable.
+
+## D-015 Fractions of a second: up to seven digits
+
+A time may have up to seven digits after the decimal point. Anything longer
+is refused (BOOK-03, case 47). This was added to the spec while building
+BOOK-03, because the spec said only "optional fractional seconds".
+
+The other options were accepting any number of digits and rounding, or
+cutting off the extra ones. But .NET's `DateTimeOffset` holds at most seven
+digits (100 nanoseconds), so a longer time couldn't be "kept exactly as
+sent". Refusing it is honest and matches "refused rather than guessed at".

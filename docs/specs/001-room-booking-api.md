@@ -80,8 +80,8 @@ The rooms:
   can start at 10:00. Two bookings overlap when
   `a.start < b.end && b.start < a.end`. See D-001.
 - Clients must send times as ISO 8601 with an offset:
-  `yyyy-MM-ddTHH:mm:ss`, optionally with fractions of a second, then `Z` or
-  `±hh:mm`. For example, `2026-12-10T10:00:00+01:00`. Anything else is
+  `yyyy-MM-ddTHH:mm:ss`, optionally with fractions of a second (up to seven
+  digits, which is as precise as .NET goes), then `Z` or `±hh:mm`. For example, `2026-12-10T10:00:00+01:00`. Anything else is
   refused rather than guessed at. That includes a time with no offset, and
   any format that depends on the server's language settings. See D-002.
 - Fractions of a second are kept exactly as sent.
@@ -279,6 +279,7 @@ Two bookings come up again and again:
 | 44 | None | `DELETE /bookings/abc` | 404 | CANCEL-02 |
 | 45 | A, since cancelled | Book room 1 from 09:00 to 10:00Z | 201 | CANCEL-03 |
 | 46 | None | `GET /rooms` | Aalborg, Aarhus, Esbjerg, Odense, in that order | ROOM-01 |
+| 47 | None | Book with `start` `2026-12-10T10:00:00.12345678Z`, which has eight digits after the point | 400, with an error on `start` | BOOK-03 |
 
 ## Decisions
 

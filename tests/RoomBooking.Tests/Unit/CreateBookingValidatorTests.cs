@@ -80,6 +80,32 @@ public class CreateBookingValidatorTests
         Assert.Empty(errors);
     }
 
+    // Acceptance cases 13 and 14, plus the same moment written with two offsets.
+    [Theory]
+    [Trait("Spec", "BOOK-02")]
+    [InlineData("2026-12-10T10:00:00Z", "2026-12-10T10:00:00Z")]       // start equals end (case 13)
+    [InlineData("2026-12-10T11:00:00Z", "2026-12-10T10:00:00Z")]       // end before start (case 14)
+    [InlineData("2026-12-10T11:00:00+01:00", "2026-12-10T10:00:00Z")]  // the same moment, different offsets
+    public void Validate_StartNotBeforeEnd_ReturnsErrorOnEnd(string start, string end)
+    {
+        var request = ValidRequest() with { Start = start, End = end };
+
+        var errors = CreateBookingValidator.Validate(request);
+
+        Assert.Equal(["end"], errors.Keys);
+    }
+
+    [Fact]
+    [Trait("Spec", "BOOK-02")]
+    public void Validate_EndOneTickAfterStart_ReturnsNoErrors()
+    {
+        var request = ValidRequest() with { Start = "2026-12-10T10:00:00Z", End = "2026-12-10T10:00:00.0000001Z" };
+
+        var errors = CreateBookingValidator.Validate(request);
+
+        Assert.Empty(errors);
+    }
+
     // A request that passes every check. Each test changes only the field it is about.
     private static CreateBookingRequest ValidRequest() =>
         new(RoomId: 1, Start: "2026-12-10T10:00:00Z", End: "2026-12-10T11:00:00Z", BookedBy: "Anna");

@@ -39,8 +39,15 @@ public static class CreateBookingValidator
             errors["roomId"] = ["RoomId is required."];
         }
 
-        CheckTime(request.Start, "start", "Start", errors);
-        CheckTime(request.End, "end", "End", errors);
+        var start = CheckTime(request.Start, "start", "Start", errors);
+        var end = CheckTime(request.End, "end", "End", errors);
+
+        // Only when both times could be read (BOOK-13). DateTimeOffset compares the
+        // moments, so the offsets they were sent with don't matter.
+        if (start is not null && end is not null && start >= end)
+        {
+            errors["end"] = ["End must be after start."];
+        }
 
         return errors;
     }

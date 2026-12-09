@@ -41,14 +41,13 @@ public class GetBookingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     // Acceptance case 34. The route only matches a Guid, so "abc" never reaches the
-    // endpoint; the status code middleware still answers with problem details.
+    // endpoint; the status code middleware answers with the plain 404 (D-024).
     [Fact]
     [Trait("Spec", "BOOK-14")]
     public async Task GetBooking_IdNotAGuid_Returns404()
     {
         var response = await _client.GetAsync(new Uri("/bookings/abc", UriKind.Relative));
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        await ProblemAssert.PlainNotFoundAsync(response);
     }
 }

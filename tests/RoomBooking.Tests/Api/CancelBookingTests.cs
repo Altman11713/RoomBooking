@@ -98,6 +98,6 @@ public class CancelBookingTests
 
         var response = await client.DeleteAsync(new Uri("/bookings/abc", UriKind.Relative));
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await ProblemAssert.PlainNotFoundAsync(response);
     }
 }

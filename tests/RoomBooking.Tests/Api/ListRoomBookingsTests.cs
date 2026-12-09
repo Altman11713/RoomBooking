@@ -94,6 +94,6 @@ public class ListRoomBookingsTests
 
         var response = await client.GetAsync(new Uri("/rooms/abc/bookings", UriKind.Relative));
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await ProblemAssert.PlainNotFoundAsync(response);
     }
 }

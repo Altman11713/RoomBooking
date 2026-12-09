@@ -34,6 +34,20 @@ public class CreateBookingTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.False(problem.RootElement.TryGetProperty("errors", out _));
     }
 
+    // Acceptance case 48: a valid booking, but not sent as JSON.
+    [Fact]
+    [Trait("Spec", "BOOK-15")]
+    public async Task CreateBooking_ContentTypeNotJson_Returns415()
+    {
+        const string body = """{ "roomId": 1, "start": "2026-12-10T16:00:00Z", "end": "2026-12-10T17:00:00Z", "bookedBy": "Anna" }""";
+        using var content = new StringContent(body, Encoding.UTF8, "text/plain");
+
+        var response = await _client.PostAsync(new Uri("/bookings", UriKind.Relative), content);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
     // Acceptance case 12, over HTTP: checks that validation errors reach the client.
     [Fact]
     [Trait("Spec", "BOOK-01")]

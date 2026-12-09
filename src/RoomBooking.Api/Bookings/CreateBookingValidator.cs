@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -29,12 +30,17 @@ public static class CreateBookingValidator
     ];
 
     /// <summary>
-    /// Returns the errors per field, keyed by the JSON property name. Empty when the
-    /// request is valid.
+    /// Checks a new booking's input, like <c>int.TryParse</c>: true with the clean values
+    /// in <paramref name="input"/>, or false with the errors per field in
+    /// <paramref name="errors"/>, keyed by the JSON property name.
     /// </summary>
-    public static Dictionary<string, string[]> Validate(CreateBookingRequest request, DateTimeOffset now)
+    public static bool TryValidate(
+        CreateBookingRequest request,
+        DateTimeOffset now,
+        [NotNullWhen(true)] out BookingInput? input,
+        out Dictionary<string, string[]> errors)
     {
-        var errors = new Dictionary<string, string[]>();
+        errors = [];
 
         if (request.RoomId is null)
         {
@@ -68,7 +74,19 @@ public static class CreateBookingValidator
             errors["bookedBy"] = [$"BookedBy must be at most {MaxBookedByLength} characters."];
         }
 
-        return errors;
+        // No errors means every value is set. The patterns let the compiler see that too.
+        if (errors.Count == 0
+            && request.RoomId is int roomId
+            && start is DateTimeOffset validStart
+            && end is DateTimeOffset validEnd
+            && bookedBy is not null)
+        {
+            input = new BookingInput(roomId, new TimeRange(validStart, validEnd), bookedBy);
+            return true;
+        }
+
+        input = null;
+        return false;
     }
 
     private static DateTimeOffset? CheckTime(

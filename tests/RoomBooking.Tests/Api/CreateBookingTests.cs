@@ -1,6 +1,14 @@
+using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+using RoomBooking.Api.Bookings;
+using RoomBooking.Api.Data;
 
 namespace RoomBooking.Tests.Api;
 
@@ -53,18 +61,81 @@ public class CreateBookingTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(["start"], await ErrorFieldsAsync(response));
     }
 
-    // Acceptance case 20, over HTTP. Only "not refused" for now: step 3 of the build
-    // order makes this a 201.
+    // Acceptance case 20, over HTTP.
     [Fact]
     [Trait("Spec", "BOOK-04")]
-    public async Task CreateBooking_StartEqualsNow_IsNotRefused()
+    public async Task CreateBooking_StartEqualsNow_Returns201()
     {
         const string body = """{ "roomId": 1, "start": "2026-12-10T08:00:00Z", "end": "2026-12-10T08:30:00Z", "bookedBy": "Anna" }""";
 
         var response = await PostBookingAsync(body);
 
-        Assert.NotEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
+
+    // The API contract's example, plus the sent id and createdAt of acceptance case 1.
+    [Fact]
+    [Trait("Spec", "BOOK-12")]
+    [Trait("Spec", "BOOK-15")]
+    public async Task CreateBooking_ValidRequest_Returns201WithLocationAndBooking()
+    {
+        const string body = """
+            {
+              "roomId": 1,
+              "start": "2026-12-10T10:00:00+01:00",
+              "end": "2026-12-10T11:00:00+01:00",
+              "bookedBy": "Florin",
+              "id": "11111111-1111-1111-1111-111111111111",
+              "createdAt": "2020-01-01T00:00:00Z"
+            }
+            """;
+
+        var response = await PostBookingAsync(body);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var booking = await response.Content.ReadFromJsonAsync<BookingResponse>();
+        Assert.NotNull(booking);
+        Assert.NotEqual(Guid.Parse("11111111-1111-1111-1111-111111111111"), booking.Id);
+        Assert.Equal($"/bookings/{booking.Id}", response.Headers.Location?.OriginalString);
+        Assert.Equal(1, booking.RoomId);
+        Assert.Equal(At("09:00"), booking.Start);
+        Assert.Equal(At("10:00"), booking.End);
+        Assert.Equal("Florin", booking.BookedBy);
+        Assert.Equal(At("08:00"), booking.CreatedAt);
+    }
+
+    // Acceptance case 23, over HTTP.
+    [Fact]
+    [Trait("Spec", "BOOK-05")]
+    public async Task CreateBooking_BookedByExactly100Characters_Returns201()
+    {
+        var body = $$"""{ "roomId": 1, "start": "2026-12-10T12:00:00Z", "end": "2026-12-10T13:00:00Z", "bookedBy": "{{new string('a', 100)}}" }""";
+
+        var response = await PostBookingAsync(body);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    // Acceptance case 24: the trimmed name is what is stored and returned.
+    [Fact]
+    [Trait("Spec", "BOOK-05")]
+    public async Task CreateBooking_BookedByWithSurroundingSpaces_StoresAndReturnsTrimmedName()
+    {
+        const string body = """{ "roomId": 1, "start": "2026-12-10T13:00:00Z", "end": "2026-12-10T14:00:00Z", "bookedBy": "  Florin " }""";
+
+        var response = await PostBookingAsync(body);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var booking = await response.Content.ReadFromJsonAsync<BookingResponse>();
+        Assert.Equal("Florin", booking?.BookedBy);
+        using var scope = factory.Services.CreateScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<RoomBookingDbContext>().Bookings.SingleAsync(b => b.Id == booking!.Id);
+        Assert.Equal("Florin", stored.BookedBy);
+    }
+
+    // A moment on 2026-12-10 in UTC, from a time like "09:30".
+    private static DateTimeOffset At(string time) =>
+        DateTimeOffset.Parse($"2026-12-10T{time}:00Z", CultureInfo.InvariantCulture);
 
     // Acceptance case 26: input errors (step 1) win over an unknown room (step 2).
     [Fact]

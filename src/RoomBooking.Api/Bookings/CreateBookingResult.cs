@@ -1,0 +1,13 @@
+namespace RoomBooking.Api.Bookings;
+
+/// <summary>
+/// What <see cref="BookingService.CreateAsync"/> can end in. The service knows nothing
+/// about HTTP; the endpoint turns each outcome into a response (D-019).
+/// </summary>
+public abstract record CreateBookingResult;
+
+/// <summary>The booking was stored.</summary>
+public sealed record BookingCreated(BookingResponse Booking) : CreateBookingResult;
+
+/// <summary>The input broke one or more of BOOK-01 to BOOK-05.</summary>
+public sealed record BookingInvalid(Dictionary<string, string[]> Errors) : CreateBookingResult;

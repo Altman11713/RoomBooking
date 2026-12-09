@@ -1,6 +1,9 @@
 using System.Text.Json.Serialization;
 
+using Microsoft.EntityFrameworkCore;
+
 using RoomBooking.Api.Bookings;
+using RoomBooking.Api.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
@@ -20,7 +23,18 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 
+// The connection string is read when the first DbContext is made, so tests can swap it.
+builder.Services.AddDbContext<RoomBookingDbContext>(options =>
+    options.UseSqlite(builder.Configuration.GetConnectionString("RoomBooking")));
+builder.Services.AddScoped<BookingService>();
+
 var app = builder.Build();
+
+// Creates the database and its tables on first start, if they don't exist yet (D-017).
+using (var scope = app.Services.CreateScope())
+{
+    scope.ServiceProvider.GetRequiredService<RoomBookingDbContext>().Database.EnsureCreated();
+}
 
 app.UseStatusCodePages();
 

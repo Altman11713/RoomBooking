@@ -1,24 +1,26 @@
+using System.Diagnostics;
+
 namespace RoomBooking.Api.Bookings;
 
 public static class BookingEndpoints
 {
     public static IEndpointRouteBuilder MapBookingEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/bookings", CreateBooking);
+        app.MapPost("/bookings", CreateBookingAsync);
         return app;
     }
 
     // A body that can't be read never gets here: the framework answers 400 first (BOOK-15).
-    // TimeProvider comes from dependency injection, so tests can fix the clock.
-    private static IResult CreateBooking(CreateBookingRequest request, TimeProvider time)
+    private static async Task<IResult> CreateBookingAsync(
+        CreateBookingRequest request, BookingService bookings, CancellationToken cancellationToken)
     {
-        var errors = CreateBookingValidator.Validate(request, time.GetUtcNow());
-        if (errors.Count > 0)
-        {
-            return Results.ValidationProblem(errors);
-        }
+        var result = await bookings.CreateAsync(request, cancellationToken);
 
-        // Temporary until step 3 of the build order stores bookings. No test checks this.
-        return Results.Problem(statusCode: StatusCodes.Status501NotImplemented, title: "Saving bookings is not built yet");
+        return result switch
+        {
+            BookingCreated created => Results.Created($"/bookings/{created.Booking.Id}", created.Booking),
+            BookingInvalid invalid => Results.ValidationProblem(invalid.Errors),
+            _ => throw new UnreachableException($"Unknown result: {result}"),
+        };
     }
 }

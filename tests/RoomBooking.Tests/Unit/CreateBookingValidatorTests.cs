@@ -231,11 +231,28 @@ public class CreateBookingValidatorTests
         Assert.Equal("Start must not be in the past.", Assert.Single(errors["start"]));
     }
 
+    // A valid request comes back as clean values: times parsed, name trimmed (case 24).
+    [Fact]
+    [Trait("Spec", "BOOK-05")]
+    public void TryValidate_ValidRequest_ReturnsParsedTimesAndTrimmedName()
+    {
+        var request = ValidRequest() with { Start = "2026-12-10T11:00:00+01:00", BookedBy = "  Florin " };
+
+        var isValid = CreateBookingValidator.TryValidate(request, Now, out var input, out _);
+
+        Assert.True(isValid);
+        Assert.Equal(new BookingInput(1, new TimeRange(Now.AddHours(2), Now.AddHours(3)), "Florin"), input);
+    }
+
     // The "now" of the spec's acceptance cases.
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 8, 0, 0, TimeSpan.Zero);
 
-    private static Dictionary<string, string[]> Validate(CreateBookingRequest request) =>
-        CreateBookingValidator.Validate(request, Now);
+    // Most tests are about the errors, so this returns just those.
+    private static Dictionary<string, string[]> Validate(CreateBookingRequest request)
+    {
+        CreateBookingValidator.TryValidate(request, Now, out _, out var errors);
+        return errors;
+    }
 
     // A request that passes every check. Each test changes only the field it is about.
     private static CreateBookingRequest ValidRequest() =>

@@ -186,3 +186,42 @@ and a point with no digits after it (`10:00:00.`). We also considered
 writing a parser by hand, or accepting the leniency and changing the spec.
 The regular expression reads like the spec's own description of the format,
 and the parser still does the calendar maths we shouldn't write ourselves.
+
+## D-017 The database is created at startup with `EnsureCreated`
+
+When the API starts, `Database.EnsureCreated()` creates the SQLite database
+and its tables if they don't exist yet. The other option was EF Core
+migrations.
+
+Migrations earn their keep when a schema changes over time and existing
+data has to move along with it. Here the schema is fixed and there's no data
+worth keeping between versions: if the model changes, deleting the file is
+enough. Migrations would also mean installing the `dotnet-ef` tool and
+checking generated files into the repo. `EnsureCreated` can't be mixed with
+migrations later, so if the project ever needs them, this decision has to be
+revisited first.
+
+## D-018 Each API test class gets its own SQLite file
+
+The test factory points the API at a new temporary SQLite file, with a
+random name, and deletes it afterwards. xUnit makes one factory per test
+class, so each class starts with an empty database. We also considered
+in-memory SQLite, kept alive by one open connection.
+
+In-memory is a little faster, but every request would share that one
+connection, and a SQLite connection can't safely serve several requests at
+once. BOOK-11 sends twenty requests at the same moment, so the tests need
+the same setup as production: a file, with a connection per request.
+
+## D-019 The booking service returns result records, not HTTP responses
+
+`BookingService.CreateAsync` returns one of a few small records, such as
+`BookingCreated` or `BookingInvalid`, and the endpoint turns each into a
+response with a `switch`. We also considered letting the service return
+`IResult` directly, or throwing exceptions for outcomes like "room not
+found".
+
+Returning `IResult` would put HTTP into the rules, and exceptions would hide
+ordinary outcomes in control flow that's hard to follow. With records, the
+service says what happened, the endpoint decides how that looks over HTTP,
+and each new rule adds one record and one line in the `switch`.

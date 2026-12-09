@@ -1,0 +1,32 @@
+using RoomBooking.Api.Data;
+
+namespace RoomBooking.Api.Bookings;
+
+/// <summary>The booking rules that need the database or the clock.</summary>
+public class BookingService(RoomBookingDbContext db, TimeProvider time)
+{
+    public async Task<CreateBookingResult> CreateAsync(CreateBookingRequest request, CancellationToken cancellationToken)
+    {
+        // Read the clock once: the same moment decides BOOK-04 and becomes createdAt (BOOK-12).
+        var now = time.GetUtcNow();
+
+        if (!CreateBookingValidator.TryValidate(request, now, out var input, out var errors))
+        {
+            return new BookingInvalid(errors);
+        }
+
+        var booking = new Booking
+        {
+            Id = Guid.NewGuid(),
+            RoomId = input.RoomId,
+            Start = input.Time.Start.ToUniversalTime(),
+            End = input.Time.End.ToUniversalTime(),
+            BookedBy = input.BookedBy,
+            CreatedAt = now,
+        };
+        db.Bookings.Add(booking);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new BookingCreated(BookingResponse.From(booking));
+    }
+}

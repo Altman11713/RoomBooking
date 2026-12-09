@@ -16,9 +16,24 @@ public static class BookingEndpoints
         return app;
     }
 
-    private static async Task<IResult> ListRoomBookingsAsync(
-        int roomId, BookingService bookings, CancellationToken cancellationToken) =>
-        Results.Ok(await bookings.ListForRoomAsync(roomId, cancellationToken));
+    // A body that can't be read never gets here: the framework answers 400 first (BOOK-15).
+    private static async Task<IResult> CreateBookingAsync(
+        CreateBookingRequest request, BookingService bookings, CancellationToken cancellationToken)
+    {
+        var result = await bookings.CreateAsync(request, cancellationToken);
+
+        return result switch
+        {
+            BookingCreated created => Results.Created($"/bookings/{created.Booking.Id}", created.Booking),
+            BookingInvalid invalid => Results.ValidationProblem(invalid.Errors),
+            RoomNotFound notFound => RoomNotFoundProblem(notFound.RoomId),
+            BookingConflict conflict => Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Booking conflict",
+                detail: $"Room {conflict.RoomId} is already booked for part of this time."),
+            _ => throw new UnreachableException($"Unknown result: {result}"),
+        };
+    }
 
     private static async Task<IResult> GetBookingAsync(
         Guid id, BookingService bookings, CancellationToken cancellationToken)
@@ -33,25 +48,18 @@ public static class BookingEndpoints
             : Results.Ok(booking);
     }
 
-    // A body that can't be read never gets here: the framework answers 400 first (BOOK-15).
-    private static async Task<IResult> CreateBookingAsync(
-        CreateBookingRequest request, BookingService bookings, CancellationToken cancellationToken)
+    private static async Task<IResult> ListRoomBookingsAsync(
+        int roomId, BookingService bookings, CancellationToken cancellationToken)
     {
-        var result = await bookings.CreateAsync(request, cancellationToken);
+        var roomBookings = await bookings.ListForRoomAsync(roomId, cancellationToken);
 
-        return result switch
-        {
-            BookingCreated created => Results.Created($"/bookings/{created.Booking.Id}", created.Booking),
-            BookingInvalid invalid => Results.ValidationProblem(invalid.Errors),
-            RoomNotFound notFound => Results.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Room not found",
-                detail: $"Room {notFound.RoomId} does not exist."),
-            BookingConflict conflict => Results.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Booking conflict",
-                detail: $"Room {conflict.RoomId} is already booked for part of this time."),
-            _ => throw new UnreachableException($"Unknown result: {result}"),
-        };
+        return roomBookings is null ? RoomNotFoundProblem(roomId) : Results.Ok(roomBookings);
     }
+
+    // The same 404 for creating a booking (BOOK-06) and listing a room's bookings (LIST-02).
+    private static IResult RoomNotFoundProblem(int roomId) =>
+        Results.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Room not found",
+            detail: $"Room {roomId} does not exist.");
 }

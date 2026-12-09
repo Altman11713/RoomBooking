@@ -58,9 +58,17 @@ public class BookingService(RoomBookingDbContext db, TimeProvider time, BookingW
         }
     }
 
-    /// <summary>All of a room's bookings, past and future, earliest first (LIST-01).</summary>
-    public async Task<List<BookingResponse>> ListForRoomAsync(int roomId, CancellationToken cancellationToken)
+    /// <summary>
+    /// All of a room's bookings, past and future, earliest first (LIST-01), or null if
+    /// there is no such room (LIST-02).
+    /// </summary>
+    public async Task<List<BookingResponse>?> ListForRoomAsync(int roomId, CancellationToken cancellationToken)
     {
+        if (!await db.Rooms.AnyAsync(room => room.Id == roomId, cancellationToken))
+        {
+            return null;
+        }
+
         var bookings = await db.Bookings
             .Where(booking => booking.RoomId == roomId)
             .ToListAsync(cancellationToken);

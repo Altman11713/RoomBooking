@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 
 using RoomBooking.Api.Bookings;
 
@@ -61,6 +62,39 @@ public class ListRoomBookingsTests
         var bookings = await response.Content.ReadFromJsonAsync<BookingResponse[]>();
         Assert.NotNull(bookings);
         Assert.Empty(bookings);
+    }
+
+    // Acceptance case 38, plus the ids just below and just above the seeded rooms (1 to 4).
+    [Theory]
+    [Trait("Spec", "LIST-02")]
+    [InlineData(99)]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task ListRoomBookings_UnknownRoom_Returns404RoomNotFound(int roomId)
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync(new Uri($"/rooms/{roomId}/bookings", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Room not found", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal($"Room {roomId} does not exist.", problem.RootElement.GetProperty("detail").GetString());
+    }
+
+    // Acceptance case 39. The route only matches a whole number, so "abc" never reaches
+    // the endpoint.
+    [Fact]
+    [Trait("Spec", "LIST-02")]
+    public async Task ListRoomBookings_RoomIdNotANumber_Returns404()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync(new Uri("/rooms/abc/bookings", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     // Books room 1 on 2026-12-10 (UTC) and returns the stored booking.

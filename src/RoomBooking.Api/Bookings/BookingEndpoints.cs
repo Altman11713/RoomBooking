@@ -13,6 +13,8 @@ public static class BookingEndpoints
 
         // Lives with the bookings: it returns bookings and uses BookingService.
         app.MapGet("/rooms/{roomId:int}/bookings", ListRoomBookingsAsync);
+
+        app.MapDelete("/bookings/{id:guid}", CancelBookingAsync);
         return app;
     }
 
@@ -54,6 +56,13 @@ public static class BookingEndpoints
         var roomBookings = await bookings.ListForRoomAsync(roomId, cancellationToken);
 
         return roomBookings is null ? RoomNotFoundProblem(roomId) : Results.Ok(roomBookings);
+    }
+
+    private static async Task<IResult> CancelBookingAsync(
+        Guid id, BookingService bookings, CancellationToken cancellationToken)
+    {
+        await bookings.CancelAsync(id, cancellationToken);
+        return Results.NoContent();
     }
 
     // The same 404 for creating a booking (BOOK-06) and listing a room's bookings (LIST-02).

@@ -19,8 +19,8 @@ public class ListRoomBookingsTests
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
-        var bookingB = await CreateBookingAsync(client, "10:00", "11:00", "Bob");
-        var bookingA = await CreateBookingAsync(client, "09:00", "10:00", "Anna");
+        var bookingB = await client.CreateBookingAsync("10:00", "11:00", "Bob");
+        var bookingA = await client.CreateBookingAsync("09:00", "10:00", "Anna");
 
         var response = await client.GetAsync(new Uri("/rooms/1/bookings", UriKind.Relative));
 
@@ -37,7 +37,7 @@ public class ListRoomBookingsTests
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
-        var bookingA = await CreateBookingAsync(client, "09:00", "10:00", "Anna");
+        var bookingA = await client.CreateBookingAsync("09:00", "10:00", "Anna");
         factory.Time.SetUtcNow(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
 
         var response = await client.GetAsync(new Uri("/rooms/1/bookings", UriKind.Relative));
@@ -54,7 +54,7 @@ public class ListRoomBookingsTests
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
-        await CreateBookingAsync(client, "09:00", "10:00", "Anna");
+        await client.CreateBookingAsync("09:00", "10:00", "Anna");
 
         var response = await client.GetAsync(new Uri("/rooms/2/bookings", UriKind.Relative));
 
@@ -95,15 +95,5 @@ public class ListRoomBookingsTests
         var response = await client.GetAsync(new Uri("/rooms/abc/bookings", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
-
-    // Books room 1 on 2026-12-10 (UTC) and returns the stored booking.
-    private static async Task<BookingResponse> CreateBookingAsync(HttpClient client, string start, string end, string bookedBy)
-    {
-        var request = new { roomId = 1, start = $"2026-12-10T{start}:00Z", end = $"2026-12-10T{end}:00Z", bookedBy };
-        var response = await client.PostAsJsonAsync(new Uri("/bookings", UriKind.Relative), request);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<BookingResponse>()
-            ?? throw new InvalidOperationException("The 201 response had no booking in its body.");
     }
 }

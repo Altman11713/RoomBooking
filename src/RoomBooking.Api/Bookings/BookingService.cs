@@ -77,6 +77,19 @@ public class BookingService(RoomBookingDbContext db, TimeProvider time, BookingW
         return [.. bookings.OrderBy(booking => booking.Start).Select(BookingResponse.From)];
     }
 
+    /// <summary>
+    /// Deletes the booking (CANCEL-01), past or future. Returns false if there was no
+    /// booking with this id. No write lock: deleting can't create an overlap.
+    /// </summary>
+    public async Task<bool> CancelAsync(Guid id, CancellationToken cancellationToken)
+    {
+        // One DELETE statement; it returns how many rows it removed.
+        var deleted = await db.Bookings
+            .Where(booking => booking.Id == id)
+            .ExecuteDeleteAsync(cancellationToken);
+        return deleted > 0;
+    }
+
     /// <summary>The booking with this id, or null if there is none (BOOK-14).</summary>
     public async Task<BookingResponse?> GetAsync(Guid id, CancellationToken cancellationToken)
     {

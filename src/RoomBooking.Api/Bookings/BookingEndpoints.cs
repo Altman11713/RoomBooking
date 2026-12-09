@@ -9,7 +9,15 @@ public static class BookingEndpoints
     }
 
     // A body that can't be read never gets here: the framework answers 400 first (BOOK-15).
-    private static IResult CreateBooking(CreateBookingRequest request) =>
+    private static IResult CreateBooking(CreateBookingRequest request)
+    {
+        var errors = CreateBookingValidator.Validate(request);
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
         // Temporary until step 3 of the build order stores bookings. No test checks this.
-        Results.Problem(statusCode: StatusCodes.Status501NotImplemented, title: "Saving bookings is not built yet");
+        return Results.Problem(statusCode: StatusCodes.Status501NotImplemented, title: "Saving bookings is not built yet");
+    }
 }

@@ -1,74 +1,87 @@
 using System.Net;
-using System.Text;
-using System.Text.Json;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-
-using RoomBooking.Api.Data;
 
 namespace RoomBooking.Tests.Api;
 
-/// <summary>
-/// The acceptance cases whose Given is booking A and that must be refused. A is stored
-/// once for this class, and every case here is refused, so A stays the only booking:
-/// each 409 can only come from A. Cases that succeed are in BookingsNextToATests.
-/// </summary>
-public class BookingConflictTests(ApiFactoryWithBookingA factory) : IClassFixture<ApiFactoryWithBookingA>
+/// <summary>The acceptance cases where a booking overlaps another one in the same room (409).</summary>
+public class BookingConflictTests : ApiTest
 {
-    private readonly HttpClient _client = factory.CreateClient();
-
-    // Acceptance cases 3 to 7.
+    // Cases 3 to 7: each overlaps booking A, 09:00–10:00Z.
     [Theory]
     [Trait("Spec", "BOOK-07")]
-    [InlineData("09:30", "10:30")] // overlaps the end of A
-    [InlineData("08:30", "09:30")] // overlaps the start of A
-    [InlineData("09:15", "09:45")] // inside A
-    [InlineData("08:30", "10:30")] // covers all of A
-    [InlineData("09:00", "10:00")] // exactly the same as A
-    public async Task CreateBooking_OverlapsExistingBooking_Returns409AndStoresNothing(string start, string end)
+    [InlineData("09:30", "10:30")] // overlaps the end of A (case 3)
+    [InlineData("08:30", "09:30")] // overlaps the start of A (case 4)
+    [InlineData("09:15", "09:45")] // inside A (case 5)
+    [InlineData("08:30", "10:30")] // covers all of A (case 6)
+    [InlineData("09:00", "10:00")] // exactly the same as A (case 7)
+    public async Task CreateBooking_OverlapsA_Returns409AndStoresNothing(string start, string end)
     {
-        var bookingsBefore = await CountBookingsAsync();
+        await GivenBookingAAsync();
 
-        var response = await PostBookingAsync(1, $"2026-12-10T{start}:00Z", $"2026-12-10T{end}:00Z");
+        var response = await BookAsync(start, end);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("Booking conflict", problem.RootElement.GetProperty("title").GetString());
-        Assert.Equal("Room 1 is already booked for part of this time.", problem.RootElement.GetProperty("detail").GetString());
-        Assert.Equal(bookingsBefore, await CountBookingsAsync());
+        var problem = await AssertProblemAsync(response, HttpStatusCode.Conflict, "Booking conflict");
+        Assert.Equal("Room 1 is already booked for part of this time.", problem.GetProperty("detail").GetString());
+        Assert.Equal(1, await CountBookingsAsync());
     }
 
-    // Acceptance case 9: 10:30–11:00 at +01:00 is 09:30–10:00Z, inside A.
+    // Case 9: 10:30–11:00 at +01:00 is 09:30–10:00Z, inside A.
     [Fact]
     [Trait("Spec", "BOOK-10")]
     public async Task CreateBooking_OverlapWrittenWithOtherOffset_Returns409()
     {
-        var response = await PostBookingAsync(1, "2026-12-10T10:30:00+01:00", "2026-12-10T11:00:00+01:00");
+        await GivenBookingAAsync();
+
+        var response = await PostBookingAsync(new
+        {
+            roomId = 1,
+            start = "2026-12-10T10:30:00+01:00",
+            end = "2026-12-10T11:00:00+01:00",
+            bookedBy = "Bob",
+        });
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
-    // Acceptance case 27: input errors (step 1) win over an overlap (step 3).
+    // Case 30: twenty requests for the same slot, all sent at the same moment.
     [Fact]
-    [Trait("Spec", "BOOK-13")]
-    public async Task CreateBooking_OverlapAndInvalidInput_Returns400NotConflict()
+    [Trait("Spec", "BOOK-11")]
+    public async Task CreateBooking_TwentyRequestsForSameSlotAtOnce_ExactlyOneSucceeds()
     {
-        var response = await PostBookingAsync(1, "2026-12-10T09:30:00Z", "2026-12-10T10:30:00Z", bookedBy: "");
+        var startSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = Enumerable.Range(0, 20).Select(_ => BookWhenSignalledAsync(startSignal.Task, "12:00", "13:00")).ToList();
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        startSignal.SetResult();
+        var responses = await Task.WhenAll(requests);
+
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(19, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+        Assert.Equal(1, await CountBookingsAsync());
     }
 
-    private async Task<HttpResponseMessage> PostBookingAsync(int roomId, string start, string end, string bookedBy = "Bob")
+    // Case 31: two different slots that overlap, sent at the same moment.
+    [Fact]
+    [Trait("Spec", "BOOK-11")]
+    public async Task CreateBooking_TwoOverlappingSlotsAtOnce_ExactlyOneSucceeds()
     {
-        var body = $$"""{ "roomId": {{roomId}}, "start": "{{start}}", "end": "{{end}}", "bookedBy": "{{bookedBy}}" }""";
-        using var content = new StringContent(body, Encoding.UTF8, "application/json");
-        return await _client.PostAsync(new Uri("/bookings", UriKind.Relative), content);
+        var startSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = new[]
+        {
+            BookWhenSignalledAsync(startSignal.Task, "12:00", "13:00"),
+            BookWhenSignalledAsync(startSignal.Task, "12:30", "13:30"),
+        };
+
+        startSignal.SetResult();
+        var responses = await Task.WhenAll(requests);
+
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal(1, await CountBookingsAsync());
     }
 
-    private async Task<int> CountBookingsAsync()
+    // Waits for the start signal, so that every request is sent at the same moment.
+    private async Task<HttpResponseMessage> BookWhenSignalledAsync(Task startSignal, string start, string end)
     {
-        using var scope = factory.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<RoomBookingDbContext>().Bookings.CountAsync();
+        await startSignal;
+        return await BookAsync(start, end);
     }
 }

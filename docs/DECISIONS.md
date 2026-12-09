@@ -344,6 +344,8 @@ hide useful information, so the spec now names it.
 
 ## D-026 Endpoints return typed results, so Swagger shows every response
 
+> The test that read the OpenAPI document was removed in D-029.
+
 The endpoints used to return `IResult`, which tells the framework nothing
 about what can come back, so Swagger showed every endpoint with a single
 "200 OK" and no body. Now each endpoint's return type lists its possible
@@ -398,3 +400,32 @@ could come from the wrong booking.
 
 It's a little slower, because each test starts the app. In return, every
 test can be read on its own: its Arrange section is the case's "Given".
+
+## D-029 One test per acceptance case, and nothing beyond the spec
+
+The tests now follow the spec's acceptance table: each of the 48 cases is
+one test over HTTP, with the case number in its comment, grouped in five
+files by what the client does (create, invalid input, conflicts, reading,
+cancelling). `TimeRange` keeps its unit tests, because it's pure logic.
+We went from 19 files and 1,339 lines to 7 files and 759 lines.
+
+What we dropped, and what it costs:
+
+- **The validator's unit tests.** The same cases now run over HTTP, so
+  each is checked once. HTTP tests are slower, but they check what a client
+  actually sees.
+- **The OpenAPI test** (D-026). It checked Swagger, which isn't in the
+  spec. If an endpoint loses its `ProducesProblem`, no test will notice.
+- **The tests that ran in Production**: case 29 in Production, and an
+  unexpected error giving a 500 problem details. The tests run in
+  Development. `ThrowOnBadRequest = false` makes BOOK-15 behave the same in
+  both, and `UseExceptionHandler()` still turns unexpected errors into
+  problem details, but no test checks either any more.
+
+To show that new tests that passed at once really check something, we broke
+the code five times on purpose: touching bookings counted as overlapping,
+"now" refused as a start, names not trimmed, lists sorted by creation, and
+no lock. Each time, the cases for that rule failed. Case 31 (two
+overlapping requests at once) depends on timing: it failed 6 times out of
+6 when run alone without the lock, but can pass by chance when every test
+runs together. Case 30, with twenty requests, caught it every time.

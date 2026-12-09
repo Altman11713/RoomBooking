@@ -73,6 +73,21 @@ public class CancelBookingTests
         Assert.Equal($"Booking {id} does not exist.", problem.RootElement.GetProperty("detail").GetString());
     }
 
+    // Acceptance case 45.
+    [Fact]
+    [Trait("Spec", "CANCEL-03")]
+    public async Task CreateBooking_SameSlotAsCancelledBooking_Returns201()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        var bookingA = await client.CreateBookingAsync("09:00", "10:00");
+        await client.DeleteAsync(new Uri($"/bookings/{bookingA.Id}", UriKind.Relative));
+
+        var rebooked = await client.CreateBookingAsync("09:00", "10:00", bookedBy: "Bob");
+
+        Assert.Equal("Bob", rebooked.BookedBy);
+    }
+
     // Acceptance case 44. The route only matches a Guid, so "abc" never reaches the endpoint.
     [Fact]
     [Trait("Spec", "CANCEL-02")]

@@ -7,7 +7,23 @@ public static class BookingEndpoints
     public static IEndpointRouteBuilder MapBookingEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/bookings", CreateBookingAsync);
+
+        // {id:guid}: an id that isn't a Guid doesn't match the route, so it gets 404 (BOOK-14).
+        app.MapGet("/bookings/{id:guid}", GetBookingAsync);
         return app;
+    }
+
+    private static async Task<IResult> GetBookingAsync(
+        Guid id, BookingService bookings, CancellationToken cancellationToken)
+    {
+        var booking = await bookings.GetAsync(id, cancellationToken);
+
+        return booking is null
+            ? Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Booking not found",
+                detail: $"Booking {id} does not exist.")
+            : Results.Ok(booking);
     }
 
     // A body that can't be read never gets here: the framework answers 400 first (BOOK-15).

@@ -37,4 +37,11 @@ public class BookingService(RoomBookingDbContext db, TimeProvider time)
 
         return new BookingCreated(BookingResponse.From(booking));
     }
+
+    /// <summary>The booking with this id, or null if there is none (BOOK-14).</summary>
+    public async Task<BookingResponse?> GetAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var booking = await db.Bookings.FindAsync([id], cancellationToken);
+        return booking is null ? null : BookingResponse.From(booking);
+    }
 }

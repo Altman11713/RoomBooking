@@ -109,7 +109,7 @@ The rooms:
 | BOOK-11 | If several overlapping requests for the same room arrive at the same moment, exactly one of them succeeds and the rest get 409. This holds whether they ask for the same slot or for different slots that overlap. Two overlapping bookings are never stored. | 409 |
 | BOOK-12 | A successful booking returns 201, a `Location: /bookings/{id}` header, and the new booking in the body. Its `createdAt` is the current time. | – |
 | BOOK-13 | The checks run in this order, and the first one that fails decides the response: (0) the body can be read (BOOK-15); (1) the input is valid (BOOK-01 to BOOK-05), with all the field errors returned together; (2) the room exists (BOOK-06); (3) there's no overlap (BOOK-07). Within step 1, BOOK-02 and BOOK-04 are only checked once the times they compare have passed BOOK-03. | – |
-| BOOK-15 | If the body is empty, isn't valid JSON, or has a field of the wrong JSON type (for example `"roomId": "one"`), the response is a 400 problem details with no per-field errors. Properties the API doesn't know about are ignored, and that includes `id` and `createdAt`. | 400 |
+| BOOK-15 | If the body is empty, isn't valid JSON, or has a field of the wrong JSON type (for example `"roomId": "one"`), the response is a 400 problem details with no per-field errors. Properties the API doesn't know about are ignored, and that includes `id` and `createdAt`. A body sent with a `Content-Type` other than `application/json` gives 415 problem details instead. | 400, or 415 for the wrong `Content-Type` |
 
 ### Looking up a booking: `GET /bookings/{id}`
 
@@ -142,6 +142,12 @@ The rooms:
 
 Every body is JSON, with camelCase property names. Errors are sent as
 problem details (RFC 9457).
+
+An id in the URL that isn't the right kind (not a Guid for a booking, not a
+whole number for a room) doesn't match any endpoint. It still gets a 404
+problem details, but with the general title "Not Found" and no `detail`,
+rather than the "Booking not found" or "Room not found" shown below. See
+D-024.
 
 ### `GET /rooms`
 
@@ -281,6 +287,7 @@ Two bookings come up again and again:
 | 45 | A, since cancelled | Book room 1 from 09:00 to 10:00Z | 201 | CANCEL-03 |
 | 46 | None | `GET /rooms` | Aalborg, Aarhus, Esbjerg, Odense, in that order | ROOM-01 |
 | 47 | None | Book with `start` `2026-12-10T10:00:00.12345678Z`, which has eight digits after the point | 400, with an error on `start` | BOOK-03 |
+| 48 | None | Send a valid booking as `text/plain` instead of `application/json` | 415 | BOOK-15 |
 
 ## Decisions
 

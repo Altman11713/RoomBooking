@@ -299,3 +299,28 @@ and only C# guarantees exactly that: the database's sorting follows its own
 collation rules. Culture-aware sorting really does differ here, since Danish
 rules treat "Aa" as "Å" and put Aalborg and Aarhus last. Both lists are
 small enough that sorting them in memory costs nothing.
+
+## D-024 An id of the wrong kind gets the framework's plain 404
+
+`/bookings/abc` and `/rooms/abc/bookings` don't match any endpoint, because
+the routes only accept a Guid (`{id:guid}`) or a whole number
+(`{roomId:int}`). The framework answers with a 404 problem details titled
+"Not Found", with no `detail`. We considered reading the ids as strings and
+parsing them in each endpoint, so they would get "Booking not found" or
+"Room not found" like an unknown id does.
+
+The status code is what a client acts on, and it's the same 404 either way.
+Matching the titles would mean three endpoints taking strings and parsing
+them by hand, instead of letting the route do it. The reviewer pointed out
+that the spec's contract didn't say this, so the spec now does.
+
+## D-025 A body that isn't sent as JSON gets 415
+
+A `POST /bookings` whose `Content-Type` isn't `application/json` gets 415
+Unsupported Media Type, the framework's answer, as problem details (BOOK-15,
+case 48). The reviewer found that the spec only mentioned 400. We could have
+turned it into a 400 to match.
+
+415 is the correct HTTP status for "I don't accept that format", and it
+tells the client exactly what's wrong. Changing it would take extra code to
+hide useful information, so the spec now names it.

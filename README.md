@@ -26,7 +26,7 @@ I make the decisions.
 | File | What it's for |
 |---|---|
 | `CLAUDE.md` | The agent's standing instructions: the stack, the commands, how we work and the code conventions |
-| `docs/specs/001-room-booking-api.md` | The spec: what's in and out of scope, 21 numbered rules, the API contract and 47 acceptance cases |
+| `docs/specs/001-room-booking-api.md` | The spec: what's in and out of scope, 21 numbered rules, the API contract and 48 acceptance cases |
 | `docs/DECISIONS.md` | Every real choice I made, what I weighed it against, and why |
 | `.claude/skills/write-spec` | How the agent turns an idea into a spec. It asks me questions first and writes no code |
 | `.claude/skills/implement-spec` | How the agent turns a spec into code: one rule at a time, test first |

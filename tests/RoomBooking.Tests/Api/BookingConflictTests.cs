@@ -51,6 +51,16 @@ public class BookingConflictTests(ApiFactoryWithBookingA factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
+    // Acceptance case 8: the same time as A, in another room.
+    [Fact]
+    [Trait("Spec", "BOOK-09")]
+    public async Task CreateBooking_SameTimeInOtherRoom_Returns201()
+    {
+        var response = await PostBookingAsync(2, "2026-12-10T09:00:00Z", "2026-12-10T10:00:00Z");
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
     private async Task<HttpResponseMessage> PostBookingAsync(int roomId, string start, string end, string bookedBy = "Bob")
     {
         var body = $$"""{ "roomId": {{roomId}}, "start": "{{start}}", "end": "{{end}}", "bookedBy": "{{bookedBy}}" }""";

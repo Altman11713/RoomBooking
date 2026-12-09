@@ -286,3 +286,16 @@ and its limit, one running copy of the API, is already in the spec's scope.
 There's one lock for all rooms, not one per room. Requests for different
 rooms wait for each other for a few milliseconds, which doesn't matter here,
 and a lock per room would need a dictionary of locks to manage.
+
+## D-023 Lists are sorted in C#, not in SQL
+
+`GET /rooms` sorts the rooms by name with `StringComparer.Ordinal`, and
+`GET /rooms/{roomId}/bookings` sorts bookings by `start`, both in C# after
+loading. The other option was `OrderBy` in the database query.
+
+For bookings, SQLite can't sort `DateTimeOffset` values, for the same reason
+it can't compare them (D-020). For rooms, the spec asks for ordinal order,
+and only C# guarantees exactly that: the database's sorting follows its own
+collation rules. Culture-aware sorting really does differ here, since Danish
+rules treat "Aa" as "Å" and put Aalborg and Aarhus last. Both lists are
+small enough that sorting them in memory costs nothing.

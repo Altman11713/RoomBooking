@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using RoomBooking.Api.Bookings;
 using RoomBooking.Api.Common;
 using RoomBooking.Api.Data;
+using RoomBooking.Api.Rooms;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
@@ -33,6 +34,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddDbContext<RoomBookingDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("RoomBooking")));
 builder.Services.AddScoped<BookingService>();
+builder.Services.AddScoped<RoomService>();
 
 // One lock shared by every request (BOOK-11).
 builder.Services.AddSingleton<BookingWriteLock>();
@@ -54,5 +56,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapBookingEndpoints();
+app.MapRoomEndpoints();
 
 app.Run();

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved |
+| Status | Implemented |
 | Rule prefixes | `ROOM`, `BOOK`, `LIST`, `CANCEL` |
 | Last changed | 2026-12-09 |
 

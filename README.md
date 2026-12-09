@@ -58,5 +58,8 @@ dotnet run --project src/RoomBooking.Api     # then open http://localhost:5298/s
 
 ## Status
 
-The harness and the spec are done, and the spec is approved. I haven't
-started on the code yet.
+The spec is implemented. All 21 rules were built test first, one at a time,
+and every rule has at least one test, which the coverage script checks. A
+review of the finished code against the spec found nothing that had to be
+fixed; what it did find is fixed or answered, and the choices are in
+`docs/DECISIONS.md`.

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -33,9 +34,15 @@ public abstract class ApiTest : IDisposable
     /// <summary>A time on the day of the acceptance cases, in UTC: "09:00" becomes 2026-12-10T09:00:00Z.</summary>
     protected static string At(string time) => $"2026-12-10T{time}:00Z";
 
-    /// <summary>Sends any body to <c>POST /bookings</c> as JSON.</summary>
+    /// <summary>
+    /// Sends any body to <c>POST /bookings</c> as JSON. Properties set to null are left
+    /// out, so null in a test means "missing from the body".
+    /// </summary>
     protected Task<HttpResponseMessage> PostBookingAsync(object body) =>
-        Client.PostAsJsonAsync(new Uri("/bookings", UriKind.Relative), body);
+        Client.PostAsJsonAsync(new Uri("/bookings", UriKind.Relative), body, LeaveOutNulls);
+
+    private static readonly JsonSerializerOptions LeaveOutNulls =
+        new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>Asks for a booking; times as in <see cref="At"/>.</summary>
     protected Task<HttpResponseMessage> BookAsync(string start, string end, int roomId = 1, string bookedBy = "Anna") =>
@@ -65,14 +72,18 @@ public abstract class ApiTest : IDisposable
         return errors;
     }
 
-    /// <summary>Checks for a problem details response with this status and title, and returns it.</summary>
-    protected static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string title)
+    /// <summary>
+    /// Checks for a problem details response with this status, title and detail. A null
+    /// detail means the response must have none, like the plain 404 (D-024).
+    /// </summary>
+    protected static async Task AssertProblemAsync(
+        HttpResponseMessage response, HttpStatusCode status, string title, string? detail)
     {
         Assert.Equal(status, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         var problem = await ReadJsonAsync(response);
         Assert.Equal(title, problem.GetProperty("title").GetString());
-        return problem;
+        Assert.Equal(detail, problem.TryGetProperty("detail", out var sent) ? sent.GetString() : null);
     }
 
     protected async Task<int> CountBookingsAsync()

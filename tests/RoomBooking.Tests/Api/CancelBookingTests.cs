@@ -15,6 +15,7 @@ public class CancelBookingTests : ApiTest
         var response = await Client.DeleteAsync(new Uri($"/bookings/{bookingA.Id}", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsStringAsync());
         var readAfter = await Client.GetAsync(new Uri($"/bookings/{bookingA.Id}", UriKind.Relative));
         Assert.Equal(HttpStatusCode.NotFound, readAfter.StatusCode);
     }
@@ -42,7 +43,7 @@ public class CancelBookingTests : ApiTest
 
         var response = await Client.DeleteAsync(new Uri($"/bookings/{bookingA.Id}", UriKind.Relative));
 
-        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Booking not found");
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Booking not found", $"Booking {bookingA.Id} does not exist.");
     }
 
     // Case 43.
@@ -50,9 +51,11 @@ public class CancelBookingTests : ApiTest
     [Trait("Spec", "CANCEL-02")]
     public async Task CancelBooking_DoesNotExist_Returns404()
     {
-        var response = await Client.DeleteAsync(new Uri($"/bookings/{Guid.NewGuid()}", UriKind.Relative));
+        var id = Guid.NewGuid();
 
-        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Booking not found");
+        var response = await Client.DeleteAsync(new Uri($"/bookings/{id}", UriKind.Relative));
+
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Booking not found", $"Booking {id} does not exist.");
     }
 
     // Case 44: an id that isn't a Guid matches no route, so it gets the plain 404 (D-024).
@@ -62,7 +65,7 @@ public class CancelBookingTests : ApiTest
     {
         var response = await Client.DeleteAsync(new Uri("/bookings/abc", UriKind.Relative));
 
-        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Not Found");
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Not Found", detail: null);
     }
 
     // Case 45: a cancelled booking no longer blocks its time.

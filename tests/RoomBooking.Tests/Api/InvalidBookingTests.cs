@@ -37,6 +37,8 @@ public class InvalidBookingTests : ApiTest
     [InlineData("2026-12-10T10:00:00.12345678Z")]  // eight digits after the point (case 47)
     [InlineData("2026-12-10T10:00:00+0100")]       // offset without a colon
     [InlineData("2026-12-10T10:00:00.Z")]          // a point with no digits after it
+    [InlineData("2026-12-10T10:00Z")]              // no seconds
+    [InlineData("2026-12-10 10:00:00Z")]           // a space instead of T
     [InlineData("2026-02-30T10:00:00Z")]           // no such day
     [InlineData("2026-12-10T10:00:00+15:00")]      // an offset beyond ±14:00
     [InlineData("2026-12-10T10:00:00Z\n")]         // a trailing newline
@@ -48,12 +50,14 @@ public class InvalidBookingTests : ApiTest
         await AssertErrorsOnAsync(response, "start");
     }
 
-    // Case 18.
-    [Fact]
+    // Case 18, plus an end without an offset.
+    [Theory]
     [Trait("Spec", "BOOK-03")]
-    public async Task CreateBooking_NoEnd_Returns400OnEnd()
+    [InlineData(null)]                  // missing (case 18)
+    [InlineData("2026-12-10T11:00:00")] // no offset
+    public async Task CreateBooking_EndMissingOrNoOffset_Returns400OnEnd(string? end)
     {
-        var response = await PostBookingAsync(new { roomId = 1, start = At("10:00"), bookedBy = "Anna" });
+        var response = await PostBookingAsync(new { roomId = 1, start = At("10:00"), end, bookedBy = "Anna" });
 
         await AssertErrorsOnAsync(response, "end");
     }
@@ -71,7 +75,7 @@ public class InvalidBookingTests : ApiTest
     // Case 21: missing, or nothing left after trimming.
     [Theory]
     [Trait("Spec", "BOOK-05")]
-    [InlineData(null)] // sent as null, which the API reads the same as missing
+    [InlineData(null)] // missing
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("\t\n")]
@@ -126,12 +130,13 @@ public class InvalidBookingTests : ApiTest
         await AssertErrorsOnAsync(response, "start", "bookedBy");
     }
 
-    // Case 29.
+    // Case 29, plus a number sent as a string, which is also the wrong JSON type.
     [Theory]
     [Trait("Spec", "BOOK-15")]
     [InlineData("not json")]
     [InlineData("")]
     [InlineData("""{ "roomId": "one", "start": "2026-12-10T10:00:00Z", "end": "2026-12-10T11:00:00Z", "bookedBy": "Anna" }""")]
+    [InlineData("""{ "roomId": "1", "start": "2026-12-10T10:00:00Z", "end": "2026-12-10T11:00:00Z", "bookedBy": "Anna" }""")]
     public async Task CreateBooking_BodyUnreadable_Returns400WithoutErrors(string body)
     {
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -154,5 +159,6 @@ public class InvalidBookingTests : ApiTest
         var response = await Client.PostAsync(new Uri("/bookings", UriKind.Relative), content);
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 }

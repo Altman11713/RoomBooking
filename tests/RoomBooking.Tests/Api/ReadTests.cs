@@ -27,9 +27,11 @@ public class ReadTests : ApiTest
     [Trait("Spec", "BOOK-14")]
     public async Task GetBooking_DoesNotExist_Returns404()
     {
-        var response = await Client.GetAsync(new Uri($"/bookings/{Guid.NewGuid()}", UriKind.Relative));
+        var id = Guid.NewGuid();
 
-        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Booking not found");
+        var response = await Client.GetAsync(new Uri($"/bookings/{id}", UriKind.Relative));
+
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Booking not found", $"Booking {id} does not exist.");
     }
 
     // Case 34: an id that isn't a Guid matches no route, so it gets the plain 404 (D-024).
@@ -39,7 +41,7 @@ public class ReadTests : ApiTest
     {
         var response = await Client.GetAsync(new Uri("/bookings/abc", UriKind.Relative));
 
-        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Not Found");
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Not Found", detail: null);
     }
 
     // Case 35: B is created before A, but A starts first.
@@ -87,7 +89,7 @@ public class ReadTests : ApiTest
     {
         var response = await Client.GetAsync(new Uri("/rooms/99/bookings", UriKind.Relative));
 
-        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Room not found");
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Room not found", "Room 99 does not exist.");
     }
 
     // Case 39: a room id that isn't a whole number matches no route, so it gets the plain 404 (D-024).
@@ -97,16 +99,18 @@ public class ReadTests : ApiTest
     {
         var response = await Client.GetAsync(new Uri("/rooms/abc/bookings", UriKind.Relative));
 
-        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Not Found");
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "Not Found", detail: null);
     }
 
-    // Case 46: sorted by exact character order.
+    // Case 46: the spec's four rooms, sorted by exact character order.
     [Fact]
     [Trait("Spec", "ROOM-01")]
     public async Task ListRooms_Always_ReturnsRoomsSortedByName()
     {
         var rooms = await Client.GetFromJsonAsync<List<RoomResponse>>(new Uri("/rooms", UriKind.Relative));
 
-        Assert.Equal(["Aalborg", "Aarhus", "Esbjerg", "Odense"], rooms?.Select(room => room.Name));
+        Assert.Equal(
+            [new(3, "Aalborg", 12), new(1, "Aarhus", 8), new(4, "Esbjerg", 2), new RoomResponse(2, "Odense", 4)],
+            rooms);
     }
 }

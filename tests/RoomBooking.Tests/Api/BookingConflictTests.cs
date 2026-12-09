@@ -19,8 +19,7 @@ public class BookingConflictTests : ApiTest
 
         var response = await BookAsync(start, end);
 
-        var problem = await AssertProblemAsync(response, HttpStatusCode.Conflict, "Booking conflict");
-        Assert.Equal("Room 1 is already booked for part of this time.", problem.GetProperty("detail").GetString());
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "Booking conflict", "Room 1 is already booked for part of this time.");
         Assert.Equal(1, await CountBookingsAsync());
     }
 

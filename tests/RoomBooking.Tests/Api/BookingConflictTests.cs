@@ -71,6 +71,16 @@ public class BookingConflictTests(ApiFactoryWithBookingA factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
+    // Acceptance case 27: input errors (step 1) win over an overlap (step 3).
+    [Fact]
+    [Trait("Spec", "BOOK-13")]
+    public async Task CreateBooking_OverlapAndInvalidInput_Returns400NotConflict()
+    {
+        var response = await PostBookingAsync(1, "2026-12-10T09:30:00Z", "2026-12-10T10:30:00Z", bookedBy: "");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     private async Task<HttpResponseMessage> PostBookingAsync(int roomId, string start, string end, string bookedBy = "Bob")
     {
         var body = $$"""{ "roomId": {{roomId}}, "start": "{{start}}", "end": "{{end}}", "bookedBy": "{{bookedBy}}" }""";

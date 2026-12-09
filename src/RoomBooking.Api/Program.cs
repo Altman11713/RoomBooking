@@ -47,6 +47,8 @@ using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<RoomBookingDbContext>().Database.EnsureCreated();
 }
 
+// An unexpected error becomes a 500 problem details, not an empty response.
+app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())

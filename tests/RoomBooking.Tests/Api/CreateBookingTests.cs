@@ -127,9 +127,10 @@ public class CreateBookingTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var booking = await response.Content.ReadFromJsonAsync<BookingResponse>();
-        Assert.Equal("Florin", booking?.BookedBy);
+        Assert.NotNull(booking);
+        Assert.Equal("Florin", booking.BookedBy);
         using var scope = factory.Services.CreateScope();
-        var stored = await scope.ServiceProvider.GetRequiredService<RoomBookingDbContext>().Bookings.SingleAsync(b => b.Id == booking!.Id);
+        var stored = await scope.ServiceProvider.GetRequiredService<RoomBookingDbContext>().Bookings.SingleAsync(b => b.Id == booking.Id);
         Assert.Equal("Florin", stored.BookedBy);
     }
 

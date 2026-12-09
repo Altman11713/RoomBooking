@@ -43,30 +43,35 @@ if (app.Environment.IsDevelopment())
 }
 
 // The routes. {id:guid} and {roomId:int}: an id of the wrong kind matches no route, so it
-// gets a plain 404 (D-024). ProducesProblem tells Swagger about the 404 and 409 answers (D-026).
+// gets a plain 404 (D-024). ProducesProblem tells Swagger about the 404 and 409 answers
+// (D-026), and WithTags groups the routes in Swagger.
 app.MapGet("/rooms", async (RoomBookingDbContext db, CancellationToken cancellationToken) =>
 {
     var rooms = await db.Rooms.ToListAsync(cancellationToken);
 
     // Sorted in C#, by exact character order, as the spec asks (ROOM-01, D-023).
     return TypedResults.Ok(rooms.OrderBy(room => room.Name, StringComparer.Ordinal).Select(RoomResponse.From).ToList());
-});
+}).WithTags("Rooms");
 
 app.MapPost("/bookings", (CreateBookingRequest request, BookingService bookings, CancellationToken cancellationToken) =>
     bookings.CreateAsync(request, cancellationToken))
     .ProducesProblem(StatusCodes.Status404NotFound)
-    .ProducesProblem(StatusCodes.Status409Conflict);
+    .ProducesProblem(StatusCodes.Status409Conflict)
+    .WithTags("Bookings");
 
 app.MapGet("/bookings/{id:guid}", (Guid id, BookingService bookings, CancellationToken cancellationToken) =>
     bookings.GetAsync(id, cancellationToken))
-    .ProducesProblem(StatusCodes.Status404NotFound);
+    .ProducesProblem(StatusCodes.Status404NotFound)
+    .WithTags("Bookings");
 
 app.MapDelete("/bookings/{id:guid}", (Guid id, BookingService bookings, CancellationToken cancellationToken) =>
     bookings.CancelAsync(id, cancellationToken))
-    .ProducesProblem(StatusCodes.Status404NotFound);
+    .ProducesProblem(StatusCodes.Status404NotFound)
+    .WithTags("Bookings");
 
 app.MapGet("/rooms/{roomId:int}/bookings", (int roomId, BookingService bookings, CancellationToken cancellationToken) =>
     bookings.ListForRoomAsync(roomId, cancellationToken))
-    .ProducesProblem(StatusCodes.Status404NotFound);
+    .ProducesProblem(StatusCodes.Status404NotFound)
+    .WithTags("Bookings");
 
 app.Run();

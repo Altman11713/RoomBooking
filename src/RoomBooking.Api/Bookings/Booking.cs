@@ -19,16 +19,15 @@ public class Booking
     public TimeRange Time => new(Start, End);
 }
 
-/// <summary>
-/// The body of <c>POST /bookings</c>. Every field may be missing, so that a missing field
-/// becomes an error on that field. Times are strings, so we can check them strictly (D-014).
-/// </summary>
+// The summaries of these two records show in Swagger, so rule and decision numbers go
+// in comments like this one. Every field of the request may be missing, so a missing
+// field becomes an error on that field; times are strings, so they can be checked
+// strictly (D-014). Response times are UTC DateTimes, which JSON writes with a Z (BOOK-10, D-027).
+
+/// <summary>A new booking. Times are ISO 8601 with an offset, such as 2026-12-10T10:00:00+01:00.</summary>
 public record CreateBookingRequest(int? RoomId, string? Start, string? End, string? BookedBy);
 
-/// <summary>
-/// A booking as the API returns it. Times are UTC <c>DateTime</c>s, which JSON writes with a
-/// <c>Z</c>, such as <c>2026-12-10T09:00:00Z</c> (BOOK-10, D-027).
-/// </summary>
+/// <summary>A booking. Times are in UTC, such as 2026-12-10T09:00:00Z.</summary>
 public record BookingResponse(Guid Id, int RoomId, DateTime Start, DateTime End, string BookedBy, DateTime CreatedAt)
 {
     public static BookingResponse From(Booking booking) => new(

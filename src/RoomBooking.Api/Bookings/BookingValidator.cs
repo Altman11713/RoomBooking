@@ -13,10 +13,11 @@ public static class BookingValidator
         @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?(Z|[+-][0-9]{2}:[0-9]{2})\z");
 
     /// <summary>
-    /// Checks the request. Returns the booking, ready to store, or null and the errors per
-    /// field. Every check runs, so the client sees every error at once (BOOK-13).
+    /// Checks the request and, if it's valid, makes the new booking, with its id and
+    /// createdAt, ready to store. Otherwise returns null and the errors per field. Every
+    /// check runs, so the client sees every error at once (BOOK-13).
     /// </summary>
-    public static (Booking? Booking, Dictionary<string, string[]> Errors) Validate(
+    public static (Booking? Booking, Dictionary<string, string[]> Errors) TryCreateBooking(
         CreateBookingRequest request, DateTimeOffset now)
     {
         var errors = new Dictionary<string, string[]>();

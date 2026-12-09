@@ -19,7 +19,7 @@ public class BookingService(RoomBookingDbContext db, TimeProvider time)
         // Read the clock once: the same moment decides BOOK-04 and becomes createdAt (BOOK-12).
         var now = time.GetUtcNow();
 
-        var (booking, errors) = BookingValidator.Validate(request, now);
+        var (booking, errors) = BookingValidator.TryCreateBooking(request, now);
         if (booking is null)
         {
             return TypedResults.ValidationProblem(errors);

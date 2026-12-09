@@ -38,6 +38,19 @@ public class BookingConflictTests(ApiFactoryWithBookingA factory) : IClassFixtur
         Assert.Equal(bookingsBefore, await CountBookingsAsync());
     }
 
+    // Acceptance cases 1 and 2. These add 10:00–11:00 and 08:00–09:00 to room 1; every
+    // case above overlaps A anyway, so they still get 409.
+    [Theory]
+    [Trait("Spec", "BOOK-08")]
+    [InlineData("10:00", "11:00")] // starts exactly when A ends
+    [InlineData("08:00", "09:00")] // ends exactly when A starts
+    public async Task CreateBooking_BackToBackWithExistingBooking_Returns201(string start, string end)
+    {
+        var response = await PostBookingAsync(1, $"2026-12-10T{start}:00Z", $"2026-12-10T{end}:00Z");
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
     private async Task<HttpResponseMessage> PostBookingAsync(int roomId, string start, string end, string bookedBy = "Bob")
     {
         var body = $$"""{ "roomId": {{roomId}}, "start": "{{start}}", "end": "{{end}}", "bookedBy": "{{bookedBy}}" }""";

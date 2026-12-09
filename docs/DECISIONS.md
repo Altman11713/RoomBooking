@@ -136,6 +136,32 @@ to .NET 11. But the webapi template's OpenApi 10.0.8 depends on
 unpinned, EF Core Sqlite and Mvc.Testing resolve to 11.0.0, which needs
 .NET 11. Pinning everything makes the setup repeatable.
 
+## D-013 A hand-written validator for new bookings
+
+The input checks for `POST /bookings` (BOOK-01 to BOOK-05) live in one
+hand-written class, `CreateBookingValidator`. We also looked at .NET 10's
+built-in validation for minimal APIs, which uses DataAnnotations attributes,
+and at the FluentValidation package.
+
+Our rules don't sit well in attributes: `bookedBy` is trimmed before its
+length is measured, the times need a strict format, BOOK-13 fixes the order
+of the checks, and BOOK-04 needs the current time. Written by hand, each rule
+is a few plain lines that are easy to read and to test without HTTP, and we
+need no new package.
+
+## D-014 Request times are read as strings
+
+`CreateBookingRequest` has `start` and `end` as strings, and the validator
+parses them. The other options were `DateTimeOffset` properties, or a custom
+JSON converter that only accepts our format.
+
+With `DateTimeOffset`, System.Text.Json quietly accepts a time with no offset
+and treats it as the server's local time, which BOOK-03 forbids. A custom
+converter would refuse it, but a converter failure makes the whole body
+unreadable: that gives the BOOK-15 response, with no error on the field,
+while BOOK-03 asks for an error on `start` or `end`. Reading strings puts
+time errors next to the other field errors.
+
 ## D-015 Fractions of a second: up to seven digits
 
 A time may have up to seven digits after the decimal point. Anything longer

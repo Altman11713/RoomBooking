@@ -1,116 +1,137 @@
 # Decisions
 
-Choices between real alternatives. Newest last. Each entry: what we chose,
-what else we considered, and why.
+The real choices we made, with the newest at the bottom. Each one says what
+we picked, what else we looked at, and why.
 
 ## D-001 Half-open time slots
 
-**Chose** `[start, end)`. **Considered** closed `[start, end]`.
-**Why** back-to-back meetings (09–10, 10–11) must not conflict. With
-half-open slots that follows from one comparison:
-`a.start < b.end && b.start < a.end`.
+A booking runs from its start up to, but not including, its end:
+`[start, end)`. The other option was a closed range, `[start, end]`, where
+the end minute belongs to the booking too.
 
-## D-002 Offsets required; times stored and returned in UTC
+We went half-open because back-to-back meetings (09–10, then 10–11) mustn't
+clash. With half-open slots that falls out of a single comparison,
+`a.start < b.end && b.start < a.end`, with no special cases.
 
-**Chose** refuse times without an offset; use `DateTimeOffset`; store and
-return UTC.
-**Considered** reading a time without an offset as server-local time;
-keeping the client's original offset.
-**Why** a booking's meaning must not depend on where the server runs. UTC
-makes comparing and ordering plain, and EF Core's SQLite provider cannot
-compare `DateTimeOffset` values in SQL unless they are stored uniformly.
+## D-002 Times must have an offset, and are stored and returned in UTC
+
+A time sent without an offset is refused. We use `DateTimeOffset`, and we
+store and return everything in UTC.
+
+We also considered reading a time without an offset as the server's local
+time, and keeping whatever offset the client sent. We didn't, because a
+booking shouldn't mean something different depending on where the server
+happens to run. UTC also makes comparing and sorting simple, and EF Core's
+SQLite provider can't compare `DateTimeOffset` values in SQL unless they're
+all stored the same way.
 
 ## D-003 Records for request and response types
 
-**Chose** `record` types, separate from the EF entities.
-**Considered** classes with `get; set;`; anonymous objects; returning the EF
-entities.
-**Why** they are immutable data carriers with value equality: short to
-write, and tests can compare whole objects. Separate from entities so the
-API shape does not depend on the database and clients cannot set fields such
-as `id` or `createdAt`.
+Requests and responses are `record` types, kept separate from the EF
+entities. We also looked at classes with `get; set;`, anonymous objects, and
+just returning the EF entities.
+
+Records are short to write, can't be changed after they're created, and
+compare by value, so a test can compare whole objects in one go. Keeping them
+separate from the entities means the API's shape doesn't depend on the
+database, and clients can't set fields like `id` or `createdAt`.
 
 ## D-004 `TimeProvider` for the current time
 
-**Chose** inject `TimeProvider`; `FakeTimeProvider` in tests.
-**Considered** calling `DateTimeOffset.UtcNow`; an own `IClock` interface.
-**Why** rules that depend on "now" must be testable at exact boundaries
-(start equal to now). `TimeProvider` is built into .NET and comes with a
-ready-made fake.
+We inject `TimeProvider`, and tests use `FakeTimeProvider`. The other options
+were calling `DateTimeOffset.UtcNow` directly or writing our own `IClock`
+interface.
 
-## D-005 No time-window filter on a room's bookings
+Rules that depend on "now" need testing right at the edge, such as a booking
+that starts at exactly the current time. `TimeProvider` is built into .NET
+and comes with a ready-made fake, so there was nothing to build.
 
-**Chose** `GET /rooms/{roomId}/bookings` returns all of the room's bookings.
-**Considered** optional `from` / `to` query parameters.
-**Why** keeps the project small: the filter adds three rules, its own
-validation and an encoding trap (`+` in a query string reads as a space).
-Listed as a possible future feature in the spec.
+## D-005 No time filter on a room's bookings
+
+`GET /rooms/{roomId}/bookings` returns all of the room's bookings. We thought
+about optional `from` and `to` query parameters.
+
+We left them out to keep the project small. The filter would have added
+three rules, its own validation and an encoding trap: a `+` in a query string
+turns into a space. The spec lists it as a possible future feature.
 
 ## D-006 No maximum booking length
 
-**Chose** any length is allowed. **Considered** a maximum of 8 hours; "start
-and end on the same day".
-**Why** the task does not ask for it and it adds a rule. A limit would catch
-typos (end a month too late), so it is listed as a possible future feature.
-"Same day" was rejected because a day depends on the time zone.
+A booking can be any length. We considered a cap of 8 hours, and a rule that
+a booking must start and end on the same day.
+
+The task doesn't ask for a limit, and it would be one more rule. A limit
+would catch typos, like an end date a month too late, so the spec lists it
+as a possible future feature. "Same day" was out either way, because what
+counts as a day depends on the time zone.
 
 ## D-007 Cancelling deletes the booking
 
-**Chose** hard delete. **Considered** a `Cancelled` status (soft delete).
-**Why** nothing in scope needs the history. A status would have to be
-filtered in every query (overlap check, list, get), and forgetting it once
-means a cancelled booking still blocks its room.
+Cancelling removes the booking for good. The alternative was a `Cancelled`
+status, keeping the row (a soft delete).
+
+Nothing in scope needs the history. A status would have to be filtered out
+in every query: the overlap check, the list and the lookup. Forget it once,
+and a cancelled booking keeps blocking its room.
 
 ## D-008 A missing `roomId` is a validation error
 
-**Chose** a missing `roomId` gives 400 with an error on `roomId` (BOOK-01).
-**Considered** treating it as an unknown room (404).
-**Why** "you did not say which room" and "that room does not exist" are
-different mistakes, and the client should see which one it made. Cost: the
-request reads `roomId` as `int?`, plus one check.
+If `roomId` is missing, the response is 400 with an error on `roomId`
+(BOOK-01). We could have treated it as an unknown room and returned 404.
 
-## D-009 A conflict (409) returns a plain message
+"You didn't say which room" and "that room doesn't exist" are different
+mistakes, and the client should be told which one it made. It costs very
+little: the request reads `roomId` as `int?`, plus one check.
 
-**Chose** the 409 is a problem details message such as "Room 1 is already
-booked for part of this time." (BOOK-07).
-**Considered** listing every conflicting booking; listing only their ids and
-times.
-**Why** simplest, and the client can find free slots with
-`GET /rooms/{roomId}/bookings`. Hiding names would protect nothing, since
-without login anyone can list a room's bookings. Listed as a possible future
-feature.
+## D-009 A conflict (409) gives a plain message
 
-## D-010 An unreadable request body gives one 400, not per-field errors
+The 409 is a problem details message along the lines of "Room 1 is already
+booked for part of this time." (BOOK-07). We also considered listing every
+booking it clashed with, or just their ids and times.
 
-**Chose** a body that is empty, not JSON, or has a field of the wrong JSON
-type gives a single 400 problem details, the framework's default (BOOK-15).
-**Considered** reading every field leniently and reporting wrong types per
-field in `errors`, like the other validation errors.
-**Why** per-field reporting needs custom JSON handling for a case a normal
-client never hits. Found by the spec-critic review.
+The plain message is the simplest, and the client can still find free slots
+with `GET /rooms/{roomId}/bookings`. Leaving out names wouldn't protect
+anything either, since without a login anyone can list a room's bookings.
+The spec lists it as a possible future feature.
+
+## D-010 A body that can't be read gives one 400, not per-field errors
+
+If the body is empty, isn't JSON, or has a field of the wrong JSON type, the
+response is a single 400 problem details, which is the framework's default
+(BOOK-15). The alternative was to read every field loosely and report wrong
+types field by field in `errors`, like the other validation errors.
+
+Per-field reporting would need custom JSON handling for something a normal
+client never runs into. The spec-critic review turned this one up.
 
 ## D-011 Code style: Microsoft's conventions, enforced by the build
 
-**Chose** Microsoft's default `.editorconfig` (`dotnet new editorconfig`),
+We use Microsoft's default `.editorconfig` (`dotnet new editorconfig`)
 unchanged, plus a short project section that turns the rules we enforce into
-warnings; warnings fail the build. Tests named `Method_Scenario_ExpectedResult`,
-as in Microsoft's unit testing guidance.
-**Considered** a hand-picked list of rules (first draft); house style.
-**Why** a recognised standard needs no defending, and anyone can regenerate the
-base file. Enforcing it in the build means conventions are checked, not hoped
-for. Beyond Microsoft's defaults we only make braces mandatory (Microsoft
-prefers them but does not enforce them).
+warnings. Warnings fail the build. Tests are named
+`Method_Scenario_ExpectedResult`, following Microsoft's unit testing
+guidance.
 
-## D-012 Package versions pinned
+The first draft had a hand-picked list of rules, and we could also have
+invented a house style. A known standard doesn't need defending, though, and
+anyone can regenerate the base file. Because the build enforces it, the
+conventions are checked rather than hoped for. The only thing we add on top
+of Microsoft's defaults is mandatory braces: Microsoft prefers them but
+doesn't enforce them.
 
-**Chose** every package added with an explicit version:
+## D-012 Package versions are pinned
+
+Every package is added with an explicit version.
 `Microsoft.AspNetCore.OpenApi`, `Microsoft.EntityFrameworkCore.Sqlite` and
-`Microsoft.AspNetCore.Mvc.Testing` at 10.0.15 (latest .NET 10 patch);
-`Swashbuckle.AspNetCore.SwaggerUI` and `Microsoft.Extensions.TimeProvider.Testing`
-at 11.0.1 (both ship a net10.0 build).
-**Considered** the template's versions and unpinned `dotnet package add`;
-suppressing the vulnerability warning; moving to .NET 11.
-**Why** the webapi template's OpenApi 10.0.8 depends on a vulnerable
-`Microsoft.OpenApi` 2.0.0 (GHSA-v5pm-xwqc-g5wc), which fails restore with
-warnings as errors. Unpinned, EF Core Sqlite and Mvc.Testing resolve to
-11.0.0, which needs .NET 11. Pinning makes the setup repeatable.
+`Microsoft.AspNetCore.Mvc.Testing` are on 10.0.15, the latest .NET 10 patch.
+`Swashbuckle.AspNetCore.SwaggerUI` and
+`Microsoft.Extensions.TimeProvider.Testing` are on 11.0.1, since both ship a
+net10.0 build.
+
+We also considered keeping the template's versions and letting
+`dotnet package add` pick, suppressing the vulnerability warning, or moving
+to .NET 11. But the webapi template's OpenApi 10.0.8 depends on
+`Microsoft.OpenApi` 2.0.0, which has a known vulnerability
+(GHSA-v5pm-xwqc-g5wc). With warnings as errors, that fails the restore. Left
+unpinned, EF Core Sqlite and Mvc.Testing resolve to 11.0.0, which needs
+.NET 11. Pinning everything makes the setup repeatable.

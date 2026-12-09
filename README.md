@@ -1,57 +1,62 @@
 # Room Booking API
 
-People book meeting rooms by time. A booking that overlaps another booking
-for the same room is refused.
+A small API for booking meeting rooms. You pick a room and a time slot, and
+if someone already has that room for any part of the slot, your booking is
+refused.
 
-Built with an AI coding agent (Claude Code) working inside a harness: a set
-of files that tell the agent how to work and check what it produces.
+I built it with Claude Code, an AI coding agent, working inside a harness: a
+handful of files that tell the agent how I want it to work and that check
+what it produces.
 
-## The idea
+## How it works
 
-The spec is the source of truth. Every rule in it has an ID, every ID has a
-test, and a script proves it.
+Everything starts from the spec. Each rule in it has an ID, each ID needs at
+least one test, and a small script checks that none are missing.
 
 ```
 idea ──► spec ──► spec-critic ──► I approve ──► per rule: failing test → code → all checks → commit
                                                           ──► coverage script ──► reviewer ──► Implemented
 ```
 
-The agent does the work; separate read-only agents check it; I decide.
+In short: the agent writes the code, separate read-only agents check it, and
+I make the decisions.
 
-## What is where
+## Where things are
 
-| File | What it does |
+| File | What it's for |
 |---|---|
-| `CLAUDE.md` | Standing instructions for the agent: stack, commands, workflow, conventions |
-| `docs/specs/001-room-booking-api.md` | The spec: scope, 21 rules with IDs, API contract, 46 acceptance cases |
-| `docs/DECISIONS.md` | Every choice between real alternatives, with what else was considered and why |
-| `.claude/skills/write-spec` | Procedure: idea → spec. Questions first, no code |
-| `.claude/skills/implement-spec` | Procedure: spec → code. One rule at a time, test first |
-| `.claude/agents/spec-critic.md` | Read-only agent that attacks a spec before code is written |
-| `.claude/agents/reviewer.md` | Read-only agent that reviews code against the spec |
-| `.claude/settings.json` | What the agent may do alone (build, test) and what needs my OK (packages, commits, pushes) |
-| `scripts/SpecCoverage.cs` | Lists every rule with its tests; fails when a rule has no test |
-| `.editorconfig`, `Directory.Build.props` | Microsoft's C# conventions, enforced: a violation fails the build |
+| `CLAUDE.md` | The agent's standing instructions: the stack, the commands, how we work and the code conventions |
+| `docs/specs/001-room-booking-api.md` | The spec: what's in and out of scope, 21 numbered rules, the API contract and 46 acceptance cases |
+| `docs/DECISIONS.md` | Every real choice I made, what I weighed it against, and why |
+| `.claude/skills/write-spec` | How the agent turns an idea into a spec. It asks me questions first and writes no code |
+| `.claude/skills/implement-spec` | How the agent turns a spec into code: one rule at a time, test first |
+| `.claude/agents/spec-critic.md` | A read-only agent that picks holes in a spec before any code is written |
+| `.claude/agents/reviewer.md` | A read-only agent that checks finished code against the spec |
+| `.claude/settings.json` | What the agent may do on its own (build, test) and what it has to ask me first (packages, commits, pushes) |
+| `scripts/SpecCoverage.cs` | Lists each rule with its tests, and fails if a rule has none |
+| `.editorconfig`, `Directory.Build.props` | Microsoft's C# conventions. Break one and the build fails |
 
-**Skills vs agents.** A skill is a procedure the main agent follows. An agent
-is a separate instance with its own context and limited tools. Checking is
-done by agents, so the checker never grades its own work and cannot fix
-things quietly.
+**Skills and agents.** A skill is a set of steps the main agent follows. An
+agent is a separate instance with its own context and only the tools I give
+it. I use agents for the checking, so whoever checks the work never marks
+their own homework and can't quietly fix things on the side.
 
 ## Stack
 
-.NET 10, ASP.NET Core minimal APIs, EF Core with SQLite, xUnit,
-`TimeProvider` for the current time. Swagger UI for trying the API.
+.NET 10 with ASP.NET Core minimal APIs, EF Core on SQLite, and xUnit for the
+tests. The current time comes from `TimeProvider`, so tests can control it.
+Swagger UI is there for trying the API by hand.
 
-## Run it
+## Running it
 
 ```
-dotnet build                                 # zero warnings: warnings are errors
+dotnet build                                 # warnings count as errors, so this must be clean
 dotnet test
-dotnet run --file scripts/SpecCoverage.cs    # every rule has a test
+dotnet run --file scripts/SpecCoverage.cs    # checks that every rule has a test
 dotnet run --project src/RoomBooking.Api     # then open http://localhost:5298/swagger
 ```
 
 ## Status
 
-Harness and spec done; spec approved. Implementation not started.
+The harness and the spec are done, and the spec is approved. I haven't
+started on the code yet.

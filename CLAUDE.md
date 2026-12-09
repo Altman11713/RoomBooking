@@ -1,73 +1,80 @@
 # Room Booking API
 
-People book meeting rooms by time. A booking that overlaps another booking
-for the same room is refused.
+People book meeting rooms by time. If a booking overlaps another booking for
+the same room, it's refused.
 
-The spec in `docs/specs/` is the source of truth. Code follows the spec,
+The spec in `docs/specs/` is the source of truth. The code follows the spec,
 never the other way round.
 
 ## Stack
 
-- .NET 10, C#, ASP.NET Core minimal APIs
-- EF Core with SQLite
+- .NET 10 and C#, with ASP.NET Core minimal APIs
+- EF Core on SQLite
 - Swagger UI at `/swagger`
-- xUnit; `WebApplicationFactory` for API tests
-- `TimeProvider` for "now"; `FakeTimeProvider` in tests
+- xUnit for tests, with `WebApplicationFactory` for the API tests
+- `TimeProvider` for the current time, and `FakeTimeProvider` in tests
 
-Ask before adding any NuGet package.
+Ask me before adding any NuGet package.
 
 ## Commands
 
 ```
-dotnet build                                 # zero warnings (warnings are errors)
-dotnet test                                  # all green
-dotnet run --file scripts/SpecCoverage.cs    # every spec rule has a test
+dotnet build                                 # must have zero warnings (warnings count as errors)
+dotnet test                                  # everything must pass
+dotnet run --file scripts/SpecCoverage.cs    # checks that every rule in the spec has a test
 dotnet run --project src/RoomBooking.Api     # then open /swagger
 ```
 
 ## How we work
 
-1. **Spec first.** No feature code without a rule in the spec.
-2. **Every rule has an ID** (`BOOK-07`). IDs are never renumbered or reused.
-3. **One rule at a time, test first.** Write the test, see it fail, make it
-   pass, run all tests.
-4. **Spec wrong or unclear? Stop and ask me.** Do not guess, do not quietly
-   change behaviour. Propose the spec change; I decide.
-5. **Small steps I can follow.** I must be able to explain every file.
-   After each step, explain the core of what changed: which files, what each
-   change does, and why it was done that way. Skip the trivial details.
-6. **Real choices go in `docs/DECISIONS.md`**: what we chose, what else we
-   considered, why.
+1. **Spec first.** Don't write feature code unless there's a rule in the
+   spec for it.
+2. **Every rule has an ID**, like `BOOK-07`. IDs are never renumbered or
+   reused.
+3. **One rule at a time, test first.** Write the test, watch it fail, make
+   it pass, then run all the tests.
+4. **If the spec is wrong or unclear, stop and ask me.** Don't guess, and
+   don't quietly change how things behave. Suggest a change to the spec, and
+   I'll decide.
+5. **Take small steps I can follow.** I need to be able to explain every
+   file. After each step, walk me through the core of what changed: which
+   files, what each change does, and why you did it that way. Skip the
+   trivial details.
+6. **Write real choices down in `docs/DECISIONS.md`**: what we chose, what
+   else we considered, and why.
 
 ## Code
 
-- Folders by feature: `Rooms/`, `Bookings/`, plus `Common/` and `Data/`.
-- Endpoints stay thin: read the request, call a service, map the result.
-  Rules live in services or domain types.
-- The overlap check exists in one place only: `TimeRange.Overlaps`.
-- Request and response types are records: `CreateBookingRequest`,
+- Folders are by feature: `Rooms/` and `Bookings/`, plus `Common/` and
+  `Data/`.
+- Keep endpoints thin: read the request, call a service, map the result. The
+  rules live in services or domain types.
+- The overlap check lives in exactly one place: `TimeRange.Overlaps`.
+- Request and response types are records, like `CreateBookingRequest` and
   `BookingResponse`. Never return EF entities.
 - Times are `DateTimeOffset`, stored and returned in UTC. Never read the
-  clock directly; inject `TimeProvider`.
-- Errors are problem details (`Results.Problem`, `Results.ValidationProblem`)
-  with the status codes from the spec.
+  clock directly; inject `TimeProvider` instead.
+- Errors are problem details (`Results.Problem`, `Results.ValidationProblem`),
+  with the status codes the spec gives.
 - No `partial` classes.
-- Never suppress a warning without a comment saying why.
+- Never suppress a warning without a comment explaining why.
 
 ## Tests
 
 - A test that covers a rule carries `[Trait("Spec", "BOOK-07")]`.
-- Names follow Microsoft's `Method_Scenario_ExpectedResult`:
-  `CreateBooking_OverlapsExistingBooking_Returns409`.
-- Code style and naming follow Microsoft's conventions, enforced by
-  `.editorconfig`; the build fails on a violation.
-- Arrange / Act / Assert, separated by blank lines.
-- Fixed time from `FakeTimeProvider`, never the real clock.
-- `Unit/` for pure logic, `Api/` for tests over HTTP (fresh SQLite database
-  per test class).
+- Test names follow Microsoft's `Method_Scenario_ExpectedResult` pattern,
+  for example `CreateBooking_OverlapsExistingBooking_Returns409`.
+- Code style and naming follow Microsoft's conventions. `.editorconfig`
+  enforces them, and the build fails if one is broken.
+- Each test has Arrange, Act and Assert sections, separated by blank lines.
+- Tests get a fixed time from `FakeTimeProvider`, never the real clock.
+- Pure logic is tested in `Unit/`, and anything over HTTP in `Api/`. Each
+  API test class gets a fresh SQLite database.
 
 ## Commits
 
-Conventional Commits with rule IDs, one rule or one coherent change each:
+Use Conventional Commits with the rule IDs, and keep each commit to one rule
+or one coherent change, for example
 `feat(bookings): reject overlapping bookings [BOOK-07]`.
-Propose the commit; I approve it. Never commit with failing tests or warnings.
+Suggest the commit, and I'll approve it. Never commit with failing tests or
+with warnings.

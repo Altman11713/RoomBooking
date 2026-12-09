@@ -15,8 +15,11 @@ public sealed class UtcDateTimeOffsetJsonConverter : JsonConverter<DateTimeOffse
     // all, the point is dropped too.
     private const string UtcFormat = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'";
 
+    // Only for writing. Request times are read as strings and checked by the validator
+    // (D-014); reading them here would accept a time without an offset (BOOK-03).
     public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        reader.GetDateTimeOffset();
+        throw new NotSupportedException(
+            "Times in requests are read as strings and checked by CreateBookingValidator (D-014).");
 
     public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
         writer.WriteStringValue(value.UtcDateTime.ToString(UtcFormat, CultureInfo.InvariantCulture));

@@ -25,4 +25,17 @@ public class UtcDateTimeOffsetJsonConverterTests
 
         Assert.Equal(expectedJson, json);
     }
+
+    // Request times are read as strings and checked by the validator (D-014). Reading a
+    // DateTimeOffset here would accept a time without an offset, which BOOK-03 forbids.
+    [Fact]
+    [Trait("Spec", "BOOK-03")]
+    public void Read_AnyTime_Throws()
+    {
+        const string json = "\"2026-12-10T10:00:00\"";
+
+        Action read = () => JsonSerializer.Deserialize<DateTimeOffset>(json, Options);
+
+        Assert.Throws<NotSupportedException>(read);
+    }
 }

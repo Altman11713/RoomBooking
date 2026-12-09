@@ -138,6 +138,10 @@ unpinned, EF Core Sqlite and Mvc.Testing resolve to 11.0.0, which needs
 
 ## D-013 A hand-written validator for new bookings
 
+> Changed by D-027 and D-029: the class is now `BookingValidator`, and its method,
+> `TryCreateBooking`, also makes the new booking. Its checks are now tested over
+> HTTP, not on their own.
+
 The input checks for `POST /bookings` (BOOK-01 to BOOK-05) live in one
 hand-written class, `CreateBookingValidator`. We also looked at .NET 10's
 built-in validation for minimal APIs, which uses DataAnnotations attributes,
@@ -175,7 +179,9 @@ sent". Refusing it is honest and matches "refused rather than guessed at".
 
 ## D-016 Times are checked by shape first, then parsed
 
-> The last paragraph is replaced by D-027: plain `TryParse` now reads `Z` as UTC.
+> Changed by D-027: after the regular expression, plain `DateTimeOffset.TryParse`
+> now checks the values instead of `TryParseExact`, and reads `Z` as UTC. The last
+> paragraph no longer applies.
 
 A time from the client is checked twice. A regular expression checks its
 shape against the spec's format, character by character. Then
@@ -283,7 +289,10 @@ the precision they were sent with", and trailing zeros may be dropped.
 
 ## D-022 One in-process lock around the overlap check and the insert
 
-> The lock is now a static field in `BookingService`, not its own class (D-027). The reasoning below still holds.
+> The lock is now a static field in `BookingService`, not its own class (D-027). The
+> reasoning below still holds. Being static, it is shared by every copy of the app in one
+> process. That only happens in tests, where unrelated tests then wait for each other for
+> a moment, which can shift the timing of case 31.
 
 `BookingService` takes one shared lock, `BookingWriteLock` (a `SemaphoreSlim`
 with one slot, registered as a singleton), before it loads the room's
@@ -387,8 +396,9 @@ five changes:
   separate class registered as a singleton did the same job with more to
   explain.
 - **Small records sit next to the code that uses them**, and `GET /rooms`
-  queries the database in its endpoint, because there's no rule to put in
-  a service.
+  queries the database in its endpoint. Its only rule, the sort order
+  (ROOM-01), is one line, so a service would add a file without making
+  anything clearer.
 
 ## D-028 Each API test gets its own app and database
 
@@ -403,17 +413,25 @@ test can be read on its own: its Arrange section is the case's "Given".
 
 ## D-029 One test per acceptance case, and nothing beyond the spec
 
-The tests now follow the spec's acceptance table: each of the 48 cases is
-one test over HTTP, with the case number in its comment, grouped in five
-files by what the client does (create, invalid input, conflicts, reading,
-cancelling). `TimeRange` keeps its unit tests, because it's pure logic.
-We went from 19 files and 1,339 lines to 7 files and 759 lines.
+The tests now follow the spec's acceptance table. Every one of the 48 cases
+is checked over HTTP, with its number in a comment. Cases that differ only in
+their input share one `[Theory]` (3 to 7, 13 and 14, and 15, 16, 17 and 47),
+and a theory may add a few inputs the spec's wording rules in or out. The
+tests are grouped in five files by what the client does: create, invalid
+input, conflicts, reading and cancelling. `TimeRange` keeps its unit tests,
+because it's pure logic. We went from 19 files and 1,339 lines to 7 files and
+784 lines.
 
 What we dropped, and what it costs:
 
-- **The validator's unit tests.** The same cases now run over HTTP, so
-  each is checked once. HTTP tests are slower, but they check what a client
-  actually sees.
+- **The validator's unit tests.** Their main cases now run over HTTP, along
+  with the edge cases that guard the parser change in D-027: seven digits
+  after the point, a negative offset, no seconds, a space instead of `T`, a
+  trailing newline, +15:00, and an end without an offset. These edge cases
+  are no longer tested: a start one tick before now, a past start written
+  with an offset, start and end equal but written with different offsets, an
+  end one tick after the start, a name of only non-breaking spaces, and an
+  unreadable end while the start is still checked against now.
 - **The OpenAPI test** (D-026). It checked Swagger, which isn't in the
   spec. If an endpoint loses its `ProducesProblem`, no test will notice.
 - **The tests that ran in Production**: case 29 in Production, and an
@@ -423,9 +441,15 @@ What we dropped, and what it costs:
   problem details, but no test checks either any more.
 
 To show that new tests that passed at once really check something, we broke
-the code five times on purpose: touching bookings counted as overlapping,
-"now" refused as a start, names not trimmed, lists sorted by creation, and
-no lock. Each time, the cases for that rule failed. Case 31 (two
-overlapping requests at once) depends on timing: it failed 6 times out of
-6 when run alone without the lock, but can pass by chance when every test
-runs together. Case 30, with twenty requests, caught it every time.
+the code on purpose: touching bookings counted as overlapping, "now" refused
+as a start, names not trimmed, lists sorted by creation, no lock, numbers
+read from strings, and a different "room not found" message. Each time, the
+cases for that rule failed. Case 31 (two overlapping requests at once)
+depends on timing: it failed 6 times out of 6 when run alone without the
+lock, but can pass by chance when every test runs together. Case 30, with
+twenty requests, caught it every time.
+
+The second review found that the first version of these tests had dropped
+checks along the way: the `"roomId": "1"` input that guards
+`NumberHandling = Strict`, problem details on the 415, the empty body on a
+204, and several `detail` texts. They are back.

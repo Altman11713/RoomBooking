@@ -51,8 +51,9 @@ dotnet run --project src/RoomBooking.Api     # then open /swagger
   uses them.
 - Folders are by feature: `Rooms/` and `Bookings/`, plus `Data/`.
 - Keep endpoints thin: read the request and call a service, which returns
-  the HTTP result. The rules live in services or domain types. A plain read
-  with no rules, like `GET /rooms`, may query the database in the endpoint.
+  the HTTP result. The rules live in services or domain types. A read whose
+  only rule is its sort order, like `GET /rooms`, may query the database in
+  the endpoint.
 - The overlap check lives in exactly one place: `TimeRange.Overlaps`.
 - Request and response types are records, like `CreateBookingRequest` and
   `BookingResponse`. Never return EF entities.
@@ -77,7 +78,8 @@ dotnet run --project src/RoomBooking.Api     # then open /swagger
   API test gets its own fresh app and SQLite database.
 - One test per acceptance case in the spec, with the case number in a
   comment. A `[Theory]` may add a few more inputs for the same rule. No two
-  tests check the same thing.
+  API tests check the same thing; unit tests of pure logic, like
+  `TimeRange`, may repeat cases the API tests also cover.
 
 ## Commits
 

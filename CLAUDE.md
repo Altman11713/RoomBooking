@@ -45,16 +45,21 @@ dotnet run --project src/RoomBooking.Api     # then open /swagger
 
 ## Code
 
-- Folders are by feature: `Rooms/` and `Bookings/`, plus `Common/` and
-  `Data/`.
-- Keep endpoints thin: read the request, call a service, map the result. The
-  rules live in services or domain types.
+- Favour readability: someone new to the codebase should be able to follow
+  any file on a first read. Prefer fewer files and fewer concepts to
+  elaborate structure. Small records live in the file of the code that
+  uses them.
+- Folders are by feature: `Rooms/` and `Bookings/`, plus `Data/`.
+- Keep endpoints thin: read the request and call a service, which returns
+  the HTTP result. The rules live in services or domain types. A plain read
+  with no rules, like `GET /rooms`, may query the database in the endpoint.
 - The overlap check lives in exactly one place: `TimeRange.Overlaps`.
 - Request and response types are records, like `CreateBookingRequest` and
   `BookingResponse`. Never return EF entities.
-- Times are `DateTimeOffset`, stored and returned in UTC. Never read the
-  clock directly; inject `TimeProvider` instead.
-- Errors are problem details (`Results.Problem`, `Results.ValidationProblem`),
+- Times are stored as `DateTimeOffset` in UTC, and returned as UTC
+  `DateTime`, which JSON writes with a `Z`. Never read the clock directly;
+  inject `TimeProvider` instead.
+- Errors are problem details (`TypedResults.Problem`, `TypedResults.ValidationProblem`),
   with the status codes the spec gives.
 - No `partial` classes.
 - Never suppress a warning without a comment explaining why.
@@ -69,7 +74,10 @@ dotnet run --project src/RoomBooking.Api     # then open /swagger
 - Each test has Arrange, Act and Assert sections, separated by blank lines.
 - Tests get a fixed time from `FakeTimeProvider`, never the real clock.
 - Pure logic is tested in `Unit/`, and anything over HTTP in `Api/`. Each
-  API test class gets a fresh SQLite database.
+  API test gets its own fresh app and SQLite database.
+- One test per acceptance case in the spec, with the case number in a
+  comment. A `[Theory]` may add a few more inputs for the same rule. No two
+  tests check the same thing.
 
 ## Commits
 

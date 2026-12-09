@@ -175,6 +175,8 @@ sent". Refusing it is honest and matches "refused rather than guessed at".
 
 ## D-016 Times are checked by shape first, then parsed
 
+> The last paragraph is replaced by D-027: plain `TryParse` now reads `Z` as UTC.
+
 A time from the client is checked twice. A regular expression checks its
 shape against the spec's format, character by character. Then
 `DateTimeOffset.TryParseExact` checks that the values are real: no 30
@@ -210,6 +212,8 @@ revisited first.
 
 ## D-018 Each API test class gets its own SQLite file
 
+> Replaced by D-028: each test now gets its own SQLite file.
+
 The test factory points the API at a new temporary SQLite file, with a
 random name, and deletes it afterwards. xUnit makes one factory per test
 class, so each class starts with an empty database. We also considered
@@ -221,6 +225,8 @@ once. BOOK-11 sends twenty requests at the same moment, so the tests need
 the same setup as production: a file, with a connection per request.
 
 ## D-019 The booking service returns result records, not HTTP responses
+
+> Replaced by D-027.
 
 `BookingService.CreateAsync` returns one of a few small records, such as
 `BookingCreated` or `BookingInvalid`, and the endpoint turns each into a
@@ -255,6 +261,8 @@ the final call.
 
 ## D-021 A JSON converter writes UTC times with `Z`
 
+> Replaced by D-027.
+
 One small converter, `UtcDateTimeOffsetJsonConverter`, is registered for the
 whole API. It writes every `DateTimeOffset` in UTC as
 `yyyy-MM-ddTHH:mm:ss.FFFFFFFZ`, so `createdAt` gets the same treatment as
@@ -274,6 +282,8 @@ original text, so we changed the spec instead: fractions are now "kept to
 the precision they were sent with", and trailing zeros may be dropped.
 
 ## D-022 One in-process lock around the overlap check and the insert
+
+> The lock is now a static field in `BookingService`, not its own class (D-027). The reasoning below still holds.
 
 `BookingService` takes one shared lock, `BookingWriteLock` (a `SemaphoreSlim`
 with one slot, registered as a singleton), before it loads the room's
@@ -348,3 +358,43 @@ We considered leaving `IResult` and describing every response by hand with
 code that sends the responses, so the two can drift. With typed results, the
 compiler checks that an endpoint only returns what its type says. The API
 itself behaves exactly as before.
+
+## D-027 Less code, easier to follow on a first read
+
+Once every rule worked and was reviewed, we cut the code down without
+changing what it does. The API tests stayed untouched while the code
+changed, which is how we know the behaviour over HTTP is the same. We made
+five changes:
+
+- **The booking service returns the HTTP result itself** (replaces D-019).
+  The endpoint is one line that calls the service. The result records, the
+  `switch` that mapped them and its "can't happen" branch are gone. The
+  rules now know about HTTP, which D-019 avoided. In an API this small,
+  that costs less than the extra layer did.
+- **Times go out as UTC `DateTime`** (replaces D-021). System.Text.Json
+  writes a UTC `DateTime` with a `Z`, drops trailing zeros (`.50` becomes
+  `.5`), and keeps up to seven digits, which is exactly what our converter
+  did. So the converter, its registration and its tests are gone. Times are
+  still `DateTimeOffset` everywhere else.
+- **Plain `DateTimeOffset.TryParse` after the shape check** (replaces the
+  last paragraph of D-016). Once the regex has checked the shape, `TryParse`
+  reads `Z` as offset 0 on any machine, and refuses 30 February, hour 24 and
+  offsets beyond ±14:00. We checked this on a machine set to +01:00. The
+  "rewrite `Z` as `+00:00`" step is gone.
+- **The lock is one static field in `BookingService`** (changes D-022). A
+  separate class registered as a singleton did the same job with more to
+  explain.
+- **Small records sit next to the code that uses them**, and `GET /rooms`
+  queries the database in its endpoint, because there's no rule to put in
+  a service.
+
+## D-028 Each API test gets its own app and database
+
+Every API test now starts its own copy of the app, with its own empty
+SQLite file, and puts in only the bookings its case needs (replaces D-018).
+Before, each test class shared one database, so tests had to use different
+time slots to stay out of each other's way, and the review found 409s that
+could come from the wrong booking.
+
+It's a little slower, because each test starts the app. In return, every
+test can be read on its own: its Arrange section is the case's "Given".

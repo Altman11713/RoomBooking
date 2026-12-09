@@ -265,3 +265,24 @@ place.
 so `.50` comes back as `.5`. Keeping the exact digits would mean storing the
 original text, so we changed the spec instead: fractions are now "kept to
 the precision they were sent with", and trailing zeros may be dropped.
+
+## D-022 One in-process lock around the overlap check and the insert
+
+`BookingService` takes one shared lock, `BookingWriteLock` (a `SemaphoreSlim`
+with one slot, registered as a singleton), before it loads the room's
+bookings, and releases it once the new booking is stored. We also considered
+a SQLite transaction started with `BEGIN IMMEDIATE`, which makes SQLite
+itself queue the writers, and a database constraint.
+
+Without a lock, two overlapping requests can both load the bookings before
+either one stores anything, so both pass the check. The tests showed this:
+6 of 20 requests for the same slot were stored. A database constraint can't
+help, because SQLite can't express "no overlapping ranges". A `BEGIN
+IMMEDIATE` transaction would also work across several processes sharing the
+file, but it relies on SQLite's own locking, and a different database would
+need different code. The in-process lock is the simplest thing that works,
+and its limit, one running copy of the API, is already in the spec's scope.
+
+There's one lock for all rooms, not one per room. Requests for different
+rooms wait for each other for a few milliseconds, which doesn't matter here,
+and a lock per room would need a dictionary of locks to manage.

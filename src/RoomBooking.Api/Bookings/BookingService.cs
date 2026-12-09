@@ -5,7 +5,7 @@ using RoomBooking.Api.Data;
 namespace RoomBooking.Api.Bookings;
 
 /// <summary>The booking rules that need the database or the clock.</summary>
-public class BookingService(RoomBookingDbContext db, TimeProvider time)
+public class BookingService(RoomBookingDbContext db, TimeProvider time, BookingWriteLock writeLock)
 {
     public async Task<CreateBookingResult> CreateAsync(CreateBookingRequest request, CancellationToken cancellationToken)
     {
@@ -23,29 +23,39 @@ public class BookingService(RoomBookingDbContext db, TimeProvider time)
             return new RoomNotFound(input.RoomId);
         }
 
-        // Load the room's bookings and check each one in memory, so the overlap rule
-        // lives only in TimeRange.Overlaps and SQLite never compares times (D-020).
-        var roomBookings = await db.Bookings
-            .Where(booking => booking.RoomId == input.RoomId)
-            .ToListAsync(cancellationToken);
-        if (roomBookings.Any(booking => new TimeRange(booking.Start, booking.End).Overlaps(input.Time)))
+        // From the overlap check until the booking is stored, one request at a time.
+        // Otherwise two overlapping requests could both pass the check (BOOK-11, D-022).
+        await writeLock.WaitAsync(cancellationToken);
+        try
         {
-            return new BookingConflict(input.RoomId);
+            // Load the room's bookings and check each one in memory, so the overlap rule
+            // lives only in TimeRange.Overlaps and SQLite never compares times (D-020).
+            var roomBookings = await db.Bookings
+                .Where(booking => booking.RoomId == input.RoomId)
+                .ToListAsync(cancellationToken);
+            if (roomBookings.Any(booking => new TimeRange(booking.Start, booking.End).Overlaps(input.Time)))
+            {
+                return new BookingConflict(input.RoomId);
+            }
+
+            var booking = new Booking
+            {
+                Id = Guid.NewGuid(),
+                RoomId = input.RoomId,
+                Start = input.Time.Start.ToUniversalTime(),
+                End = input.Time.End.ToUniversalTime(),
+                BookedBy = input.BookedBy,
+                CreatedAt = now,
+            };
+            db.Bookings.Add(booking);
+            await db.SaveChangesAsync(cancellationToken);
+
+            return new BookingCreated(BookingResponse.From(booking));
         }
-
-        var booking = new Booking
+        finally
         {
-            Id = Guid.NewGuid(),
-            RoomId = input.RoomId,
-            Start = input.Time.Start.ToUniversalTime(),
-            End = input.Time.End.ToUniversalTime(),
-            BookedBy = input.BookedBy,
-            CreatedAt = now,
-        };
-        db.Bookings.Add(booking);
-        await db.SaveChangesAsync(cancellationToken);
-
-        return new BookingCreated(BookingResponse.From(booking));
+            writeLock.Release();
+        }
     }
 
     /// <summary>The booking with this id, or null if there is none (BOOK-14).</summary>

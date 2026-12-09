@@ -34,6 +34,9 @@ builder.Services.AddDbContext<RoomBookingDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("RoomBooking")));
 builder.Services.AddScoped<BookingService>();
 
+// One lock shared by every request (BOOK-11).
+builder.Services.AddSingleton<BookingWriteLock>();
+
 var app = builder.Build();
 
 // Creates the database and its tables on first start, if they don't exist yet (D-017).

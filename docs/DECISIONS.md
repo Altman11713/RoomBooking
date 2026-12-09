@@ -187,6 +187,13 @@ writing a parser by hand, or accepting the leniency and changing the spec.
 The regular expression reads like the spec's own description of the format,
 and the parser still does the calendar maths we shouldn't write ourselves.
 
+After the review we also stopped using a separate `Z` format. That format
+only meant UTC because of `DateTimeStyles.AssumeUniversal`, and without it a
+`Z` time would quietly be read as the server's local time, which tests on a
+machine set to UTC can't notice. Now a trailing `Z` is rewritten as `+00:00`
+before parsing, so one format reads every time and nothing depends on the
+machine's time zone.
+
 ## D-017 The database is created at startup with `EnsureCreated`
 
 When the API starts, `Database.EnsureCreated()` creates the SQLite database

@@ -21,13 +21,9 @@ public static class CreateBookingValidator
         @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?(Z|[+-][0-9]{2}:[0-9]{2})\z",
         RegexOptions.CultureInvariant);
 
-    // 2. The values: a real date and time, and an offset .NET can hold. These formats
-    //    alone are too lenient: zzz also accepts +0100, and .FFFFFFF accepts a bare point.
-    private static readonly string[] IsoFormatsWithOffset =
-    [
-        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
-        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
-    ];
+    // 2. The values: a real date and time, and an offset .NET can hold. This format
+    //    alone is too lenient: zzz also accepts +0100, and .FFFFFFF accepts a bare point.
+    private const string IsoFormatWithOffset = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz";
 
     /// <summary>
     /// Checks a new booking's input, like <c>int.TryParse</c>: true with the clean values
@@ -98,11 +94,17 @@ public static class CreateBookingValidator
             return null;
         }
 
-        // AssumeUniversal makes the 'Z' format mean UTC. It never applies to a time
-        // without an offset, because the shape check has already refused those.
-        if (!IsoTimeWithOffsetShape.IsMatch(value)
-            || !DateTimeOffset.TryParseExact(
-                value, IsoFormatsWithOffset, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time))
+        if (!IsoTimeWithOffsetShape.IsMatch(value))
+        {
+            errors[field] = [$"{label} must be an ISO 8601 time with an offset, for example 2026-12-10T10:00:00+01:00."];
+            return null;
+        }
+
+        // "Z" means UTC. Writing it as +00:00 lets one format read every time, so the
+        // result never depends on the time zone of the machine the API runs on.
+        var withNumericOffset = value.EndsWith('Z') ? string.Concat(value.AsSpan(0, value.Length - 1), "+00:00") : value;
+        if (!DateTimeOffset.TryParseExact(
+                withNumericOffset, IsoFormatWithOffset, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
         {
             errors[field] = [$"{label} must be an ISO 8601 time with an offset, for example 2026-12-10T10:00:00+01:00."];
             return null;

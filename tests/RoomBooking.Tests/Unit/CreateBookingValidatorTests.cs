@@ -40,6 +40,9 @@ public class CreateBookingValidatorTests
     [InlineData("2026-12-10T10:00:00+0100")]       // offset without a colon
     [InlineData("2026-12-10T10:00:00.Z")]          // a point with no digits after it
     [InlineData("2026-02-30T10:00:00Z")]           // right shape, but no such day
+    [InlineData("2026-12-10T10:00:00Z\n")]         // a trailing newline (both layers refuse it)
+    [InlineData("2026-12-10T10:00:00+15:00")]      // right shape, but beyond the ±14:00 .NET can hold
+    [InlineData("   ")]                            // spaces only
     public void Validate_StartMissingOrNotIsoWithOffset_ReturnsErrorOnStart(string? start)
     {
         var request = ValidRequest() with { Start = start };
@@ -242,6 +245,20 @@ public class CreateBookingValidatorTests
 
         Assert.True(isValid);
         Assert.Equal(new BookingInput(1, new TimeRange(Now.AddHours(2), Now.AddHours(3)), "Florin"), input);
+    }
+
+    // "Z" must mean UTC on every machine, never the server's own time zone.
+    [Fact]
+    [Trait("Spec", "BOOK-03")]
+    public void TryValidate_StartWithZ_ReadsItAsUtc()
+    {
+        var request = ValidRequest() with { Start = "2026-12-10T10:00:00Z" };
+
+        CreateBookingValidator.TryValidate(request, Now, out var input, out _);
+
+        Assert.NotNull(input);
+        Assert.Equal(TimeSpan.Zero, input.Time.Start.Offset);
+        Assert.Equal(Now.AddHours(2), input.Time.Start);
     }
 
     // The "now" of the spec's acceptance cases.

@@ -9,7 +9,7 @@ public class CreateBookingValidatorTests
     {
         var request = ValidRequest();
 
-        var errors = CreateBookingValidator.Validate(request);
+        var errors = Validate(request);
 
         Assert.Empty(errors);
     }
@@ -21,7 +21,7 @@ public class CreateBookingValidatorTests
     {
         var request = ValidRequest() with { RoomId = null };
 
-        var errors = CreateBookingValidator.Validate(request);
+        var errors = Validate(request);
 
         Assert.Equal(["roomId"], errors.Keys);
     }
@@ -44,7 +44,7 @@ public class CreateBookingValidatorTests
     {
         var request = ValidRequest() with { Start = start };
 
-        var errors = CreateBookingValidator.Validate(request);
+        var errors = Validate(request);
 
         Assert.Equal(["start"], errors.Keys);
     }
@@ -58,7 +58,7 @@ public class CreateBookingValidatorTests
     {
         var request = ValidRequest() with { End = end };
 
-        var errors = CreateBookingValidator.Validate(request);
+        var errors = Validate(request);
 
         Assert.Equal(["end"], errors.Keys);
     }
@@ -75,7 +75,7 @@ public class CreateBookingValidatorTests
     {
         var request = ValidRequest() with { Start = start };
 
-        var errors = CreateBookingValidator.Validate(request);
+        var errors = Validate(request);
 
         Assert.Empty(errors);
     }
@@ -90,7 +90,7 @@ public class CreateBookingValidatorTests
     {
         var request = ValidRequest() with { Start = start, End = end };
 
-        var errors = CreateBookingValidator.Validate(request);
+        var errors = Validate(request);
 
         Assert.Equal(["end"], errors.Keys);
     }
@@ -101,10 +101,43 @@ public class CreateBookingValidatorTests
     {
         var request = ValidRequest() with { Start = "2026-12-10T10:00:00Z", End = "2026-12-10T10:00:00.0000001Z" };
 
-        var errors = CreateBookingValidator.Validate(request);
+        var errors = Validate(request);
 
         Assert.Empty(errors);
     }
+
+    // Acceptance case 19, plus one tick before now, and a minute before now written with an offset.
+    [Theory]
+    [Trait("Spec", "BOOK-04")]
+    [InlineData("2026-12-10T07:59:00Z")]           // a minute before now (case 19)
+    [InlineData("2026-12-10T07:59:59.9999999Z")]   // one tick before now
+    [InlineData("2026-12-10T08:59:00+01:00")]      // a minute before now, written with an offset
+    public void Validate_StartBeforeNow_ReturnsErrorOnStart(string start)
+    {
+        var request = ValidRequest() with { Start = start };
+
+        var errors = Validate(request);
+
+        Assert.Equal(["start"], errors.Keys);
+    }
+
+    // Acceptance case 20.
+    [Fact]
+    [Trait("Spec", "BOOK-04")]
+    public void Validate_StartEqualsNow_ReturnsNoErrors()
+    {
+        var request = ValidRequest() with { Start = "2026-12-10T08:00:00Z" };
+
+        var errors = Validate(request);
+
+        Assert.Empty(errors);
+    }
+
+    // The "now" of the spec's acceptance cases.
+    private static readonly DateTimeOffset Now = new(2026, 12, 10, 8, 0, 0, TimeSpan.Zero);
+
+    private static Dictionary<string, string[]> Validate(CreateBookingRequest request) =>
+        CreateBookingValidator.Validate(request, Now);
 
     // A request that passes every check. Each test changes only the field it is about.
     private static CreateBookingRequest ValidRequest() =>

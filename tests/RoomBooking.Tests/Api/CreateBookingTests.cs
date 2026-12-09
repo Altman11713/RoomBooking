@@ -17,9 +17,7 @@ public class CreateBookingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("""{ "roomId": "1", "start": "2026-12-10T10:00:00Z", "end": "2026-12-10T11:00:00Z", "bookedBy": "Anna" }""")]
     public async Task CreateBooking_BodyUnreadable_Returns400WithoutFieldErrors(string body)
     {
-        using var content = new StringContent(body, Encoding.UTF8, "application/json");
-
-        var response = await _client.PostAsync(new Uri("/bookings", UriKind.Relative), content);
+        var response = await PostBookingAsync(body);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
@@ -34,13 +32,50 @@ public class CreateBookingTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task CreateBooking_RoomIdMissing_Returns400WithErrorOnRoomId()
     {
         const string body = """{ "start": "2026-12-10T10:00:00Z", "end": "2026-12-10T11:00:00Z", "bookedBy": "Anna" }""";
-        using var content = new StringContent(body, Encoding.UTF8, "application/json");
 
-        var response = await _client.PostAsync(new Uri("/bookings", UriKind.Relative), content);
+        var response = await PostBookingAsync(body);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["roomId"], await ErrorFieldsAsync(response));
+    }
+
+    // Acceptance case 19, over HTTP. Together with the next test, this only holds if the
+    // endpoint uses the injected clock (fixed at 08:00Z), whatever the real date is.
+    [Fact]
+    [Trait("Spec", "BOOK-04")]
+    public async Task CreateBooking_StartBeforeNow_Returns400WithErrorOnStart()
+    {
+        const string body = """{ "roomId": 1, "start": "2026-12-10T07:59:00Z", "end": "2026-12-10T08:30:00Z", "bookedBy": "Anna" }""";
+
+        var response = await PostBookingAsync(body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["start"], await ErrorFieldsAsync(response));
+    }
+
+    // Acceptance case 20, over HTTP. Only "not refused" for now: step 3 of the build
+    // order makes this a 201.
+    [Fact]
+    [Trait("Spec", "BOOK-04")]
+    public async Task CreateBooking_StartEqualsNow_IsNotRefused()
+    {
+        const string body = """{ "roomId": 1, "start": "2026-12-10T08:00:00Z", "end": "2026-12-10T08:30:00Z", "bookedBy": "Anna" }""";
+
+        var response = await PostBookingAsync(body);
+
+        Assert.NotEqual(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private async Task<HttpResponseMessage> PostBookingAsync(string body)
+    {
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+        return await _client.PostAsync(new Uri("/bookings", UriKind.Relative), content);
+    }
+
+    // The names of the fields in a validation problem's "errors".
+    private static async Task<List<string>> ErrorFieldsAsync(HttpResponseMessage response)
+    {
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var errors = problem.RootElement.GetProperty("errors");
-        Assert.Equal(["roomId"], errors.EnumerateObject().Select(error => error.Name));
+        return [.. problem.RootElement.GetProperty("errors").EnumerateObject().Select(error => error.Name)];
     }
 }

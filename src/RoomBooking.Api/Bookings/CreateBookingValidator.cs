@@ -30,7 +30,7 @@ public static class CreateBookingValidator
     /// Returns the errors per field, keyed by the JSON property name. Empty when the
     /// request is valid.
     /// </summary>
-    public static Dictionary<string, string[]> Validate(CreateBookingRequest request)
+    public static Dictionary<string, string[]> Validate(CreateBookingRequest request, DateTimeOffset now)
     {
         var errors = new Dictionary<string, string[]>();
 
@@ -47,6 +47,12 @@ public static class CreateBookingValidator
         if (start is not null && end is not null && start >= end)
         {
             errors["end"] = ["End must be after start."];
+        }
+
+        // Only when the start could be read (BOOK-13). Starting exactly now is allowed.
+        if (start is not null && start < now)
+        {
+            errors["start"] = ["Start must not be in the past."];
         }
 
         return errors;

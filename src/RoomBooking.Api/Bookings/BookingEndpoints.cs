@@ -9,9 +9,10 @@ public static class BookingEndpoints
     }
 
     // A body that can't be read never gets here: the framework answers 400 first (BOOK-15).
-    private static IResult CreateBooking(CreateBookingRequest request)
+    // TimeProvider comes from dependency injection, so tests can fix the clock.
+    private static IResult CreateBooking(CreateBookingRequest request, TimeProvider time)
     {
-        var errors = CreateBookingValidator.Validate(request);
+        var errors = CreateBookingValidator.Validate(request, time.GetUtcNow());
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);

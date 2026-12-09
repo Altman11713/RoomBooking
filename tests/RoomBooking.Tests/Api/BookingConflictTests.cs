@@ -10,8 +10,9 @@ using RoomBooking.Api.Data;
 namespace RoomBooking.Tests.Api;
 
 /// <summary>
-/// The acceptance cases whose Given is booking A. A is stored once for this class.
-/// Cases that succeed add bookings chosen so that no other case here depends on them.
+/// The acceptance cases whose Given is booking A and that must be refused. A is stored
+/// once for this class, and every case here is refused, so A stays the only booking:
+/// each 409 can only come from A. Cases that succeed are in BookingsNextToATests.
 /// </summary>
 public class BookingConflictTests(ApiFactoryWithBookingA factory) : IClassFixture<ApiFactoryWithBookingA>
 {
@@ -36,29 +37,6 @@ public class BookingConflictTests(ApiFactoryWithBookingA factory) : IClassFixtur
         Assert.Equal("Booking conflict", problem.RootElement.GetProperty("title").GetString());
         Assert.Equal("Room 1 is already booked for part of this time.", problem.RootElement.GetProperty("detail").GetString());
         Assert.Equal(bookingsBefore, await CountBookingsAsync());
-    }
-
-    // Acceptance cases 1 and 2. These add 10:00–11:00 and 08:00–09:00 to room 1; every
-    // case above overlaps A anyway, so they still get 409.
-    [Theory]
-    [Trait("Spec", "BOOK-08")]
-    [InlineData("10:00", "11:00")] // starts exactly when A ends
-    [InlineData("08:00", "09:00")] // ends exactly when A starts
-    public async Task CreateBooking_BackToBackWithExistingBooking_Returns201(string start, string end)
-    {
-        var response = await PostBookingAsync(1, $"2026-12-10T{start}:00Z", $"2026-12-10T{end}:00Z");
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-    }
-
-    // Acceptance case 8: the same time as A, in another room.
-    [Fact]
-    [Trait("Spec", "BOOK-09")]
-    public async Task CreateBooking_SameTimeInOtherRoom_Returns201()
-    {
-        var response = await PostBookingAsync(2, "2026-12-10T09:00:00Z", "2026-12-10T10:00:00Z");
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
     // Acceptance case 9: 10:30–11:00 at +01:00 is 09:30–10:00Z, inside A.

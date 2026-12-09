@@ -133,6 +133,64 @@ public class CreateBookingValidatorTests
         Assert.Empty(errors);
     }
 
+    // Acceptance case 21, plus a non-breaking space, which string.Trim() removes too.
+    [Theory]
+    [Trait("Spec", "BOOK-05")]
+    [InlineData(null)]       // missing
+    [InlineData("")]         // empty
+    [InlineData("   ")]      // spaces only
+    [InlineData("\t\n")]     // tab and newline only
+    [InlineData(" ")]   // a non-breaking space only
+    public void Validate_BookedByMissingOrBlank_ReturnsErrorOnBookedBy(string? bookedBy)
+    {
+        var request = ValidRequest() with { BookedBy = bookedBy };
+
+        var errors = Validate(request);
+
+        Assert.Equal(["bookedBy"], errors.Keys);
+    }
+
+    // Acceptance case 22.
+    [Fact]
+    [Trait("Spec", "BOOK-05")]
+    public void Validate_BookedByLongerThan100Characters_ReturnsErrorOnBookedBy()
+    {
+        var request = ValidRequest() with { BookedBy = new string('a', 101) };
+
+        var errors = Validate(request);
+
+        Assert.Equal(["bookedBy"], errors.Keys);
+    }
+
+    // Acceptance case 23 (100 characters), plus the shortest name allowed.
+    [Theory]
+    [Trait("Spec", "BOOK-05")]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void Validate_BookedByLengthWithinLimits_ReturnsNoErrors(int length)
+    {
+        var request = ValidRequest() with { BookedBy = new string('a', length) };
+
+        var errors = Validate(request);
+
+        Assert.Empty(errors);
+    }
+
+    // Acceptance case 24, plus 100 characters with spaces around them:
+    // the length is measured after trimming.
+    [Theory]
+    [Trait("Spec", "BOOK-05")]
+    [InlineData("  Florin ")]
+    [InlineData("  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ")]
+    public void Validate_BookedByWithSurroundingWhitespace_ReturnsNoErrors(string bookedBy)
+    {
+        var request = ValidRequest() with { BookedBy = bookedBy };
+
+        var errors = Validate(request);
+
+        Assert.Empty(errors);
+    }
+
     // The "now" of the spec's acceptance cases.
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 8, 0, 0, TimeSpan.Zero);
 

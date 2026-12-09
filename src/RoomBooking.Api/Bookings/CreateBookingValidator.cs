@@ -9,6 +9,8 @@ namespace RoomBooking.Api.Bookings;
 /// </summary>
 public static class CreateBookingValidator
 {
+    private const int MaxBookedByLength = 100;
+
     // Times are checked in two layers (BOOK-03, "How times work" in the spec, D-016).
     //
     // 1. The shape, character by character: yyyy-MM-ddTHH:mm:ss, then optionally a point
@@ -53,6 +55,17 @@ public static class CreateBookingValidator
         if (start is not null && start < now)
         {
             errors["start"] = ["Start must not be in the past."];
+        }
+
+        // Trim first, then measure: "  Florin " is a valid six-character name.
+        var bookedBy = request.BookedBy?.Trim();
+        if (string.IsNullOrEmpty(bookedBy))
+        {
+            errors["bookedBy"] = ["BookedBy is required."];
+        }
+        else if (bookedBy.Length > MaxBookedByLength)
+        {
+            errors["bookedBy"] = [$"BookedBy must be at most {MaxBookedByLength} characters."];
         }
 
         return errors;

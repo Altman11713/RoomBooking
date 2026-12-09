@@ -3,51 +3,36 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 
 using RoomBooking.Api.Bookings;
-using RoomBooking.Api.Common;
 using RoomBooking.Api.Data;
 using RoomBooking.Api.Rooms;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddOpenApi();
 
-// Errors, including a body that can't be read (BOOK-15), are sent as problem details.
+builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 
-// By default, Development throws on a body that can't be read and lets the developer
-// exception page answer, while Production sends a bare 400. Turning the throw off gives
-// both the same path: a bare 400, which UseStatusCodePages below turns into problem details.
+// A body that can't be read gets a 400 problem details, in Development as in Production
+// (BOOK-15). Without this, Development throws and shows its error page instead.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 
 // A number sent as a string, such as "roomId": "1", is the wrong JSON type (BOOK-15).
-// The web defaults would quietly accept it.
-builder.Services.ConfigureHttpJsonOptions(options =>
-{
-    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
-
-    // Times go out in UTC with a Z, not +00:00 (BOOK-10).
-    options.SerializerOptions.Converters.Add(new UtcDateTimeOffsetJsonConverter());
-});
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 
 builder.Services.AddSingleton(TimeProvider.System);
-
-// The connection string is read when the first DbContext is made, so tests can swap it.
 builder.Services.AddDbContext<RoomBookingDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("RoomBooking")));
 builder.Services.AddScoped<BookingService>();
-builder.Services.AddScoped<RoomService>();
-
-// One lock shared by every request (BOOK-11).
-builder.Services.AddSingleton<BookingWriteLock>();
 
 var app = builder.Build();
 
-// Creates the database and its tables on first start, if they don't exist yet (D-017).
+// Creates the database and its rooms on first start (D-017).
 using (var scope = app.Services.CreateScope())
 {
     scope.ServiceProvider.GetRequiredService<RoomBookingDbContext>().Database.EnsureCreated();
 }
 
-// An unexpected error becomes a 500 problem details, not an empty response.
+// Every error is sent as problem details: unexpected ones (500), and the ones the
+// framework answers before our code runs, like an unreadable body (400).
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -57,7 +42,31 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "Room Booking API"));
 }
 
-app.MapBookingEndpoints();
-app.MapRoomEndpoints();
+// The routes. {id:guid} and {roomId:int}: an id of the wrong kind matches no route, so it
+// gets a plain 404 (D-024). ProducesProblem tells Swagger about the 404 and 409 answers (D-026).
+app.MapGet("/rooms", async (RoomBookingDbContext db, CancellationToken cancellationToken) =>
+{
+    var rooms = await db.Rooms.ToListAsync(cancellationToken);
+
+    // Sorted in C#, by exact character order, as the spec asks (ROOM-01, D-023).
+    return TypedResults.Ok(rooms.OrderBy(room => room.Name, StringComparer.Ordinal).Select(RoomResponse.From).ToList());
+});
+
+app.MapPost("/bookings", (CreateBookingRequest request, BookingService bookings, CancellationToken cancellationToken) =>
+    bookings.CreateAsync(request, cancellationToken))
+    .ProducesProblem(StatusCodes.Status404NotFound)
+    .ProducesProblem(StatusCodes.Status409Conflict);
+
+app.MapGet("/bookings/{id:guid}", (Guid id, BookingService bookings, CancellationToken cancellationToken) =>
+    bookings.GetAsync(id, cancellationToken))
+    .ProducesProblem(StatusCodes.Status404NotFound);
+
+app.MapDelete("/bookings/{id:guid}", (Guid id, BookingService bookings, CancellationToken cancellationToken) =>
+    bookings.CancelAsync(id, cancellationToken))
+    .ProducesProblem(StatusCodes.Status404NotFound);
+
+app.MapGet("/rooms/{roomId:int}/bookings", (int roomId, BookingService bookings, CancellationToken cancellationToken) =>
+    bookings.ListForRoomAsync(roomId, cancellationToken))
+    .ProducesProblem(StatusCodes.Status404NotFound);
 
 app.Run();

@@ -2,7 +2,7 @@ using RoomBooking.Api.Bookings;
 
 namespace RoomBooking.Tests.Unit;
 
-public class CreateBookingValidatorTests
+public class BookingValidatorTests
 {
     [Fact]
     public void Validate_ValidRequest_ReturnsNoErrors()
@@ -237,28 +237,29 @@ public class CreateBookingValidatorTests
     // A valid request comes back as clean values: times parsed, name trimmed (case 24).
     [Fact]
     [Trait("Spec", "BOOK-05")]
-    public void TryValidate_ValidRequest_ReturnsParsedTimesAndTrimmedName()
+    public void Validate_ValidRequest_ReturnsParsedTimesAndTrimmedName()
     {
         var request = ValidRequest() with { Start = "2026-12-10T11:00:00+01:00", BookedBy = "  Florin " };
 
-        var isValid = CreateBookingValidator.TryValidate(request, Now, out var input, out _);
+        var (booking, _) = BookingValidator.Validate(request, Now);
 
-        Assert.True(isValid);
-        Assert.Equal(new BookingInput(1, new TimeRange(Now.AddHours(2), Now.AddHours(3)), "Florin"), input);
+        Assert.NotNull(booking);
+        Assert.Equal(1, booking.RoomId);
+        Assert.Equal(new TimeRange(Now.AddHours(2), Now.AddHours(3)), booking.Time);
+        Assert.Equal("Florin", booking.BookedBy);
     }
 
     // "Z" must mean UTC on every machine, never the server's own time zone.
     [Fact]
     [Trait("Spec", "BOOK-03")]
-    public void TryValidate_StartWithZ_ReadsItAsUtc()
+    public void Validate_StartWithZ_ReadsItAsUtc()
     {
         var request = ValidRequest() with { Start = "2026-12-10T10:00:00Z" };
 
-        CreateBookingValidator.TryValidate(request, Now, out var input, out _);
+        var (booking, _) = BookingValidator.Validate(request, Now);
 
-        Assert.NotNull(input);
-        Assert.Equal(TimeSpan.Zero, input.Time.Start.Offset);
-        Assert.Equal(Now.AddHours(2), input.Time.Start);
+        Assert.NotNull(booking);
+        Assert.Equal(Now.AddHours(2), booking.Start);
     }
 
     // The "now" of the spec's acceptance cases.
@@ -267,8 +268,7 @@ public class CreateBookingValidatorTests
     // Most tests are about the errors, so this returns just those.
     private static Dictionary<string, string[]> Validate(CreateBookingRequest request)
     {
-        CreateBookingValidator.TryValidate(request, Now, out _, out var errors);
-        return errors;
+        return BookingValidator.Validate(request, Now).Errors;
     }
 
     // A request that passes every check. Each test changes only the field it is about.

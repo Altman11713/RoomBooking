@@ -14,3 +14,6 @@ public sealed record BookingInvalid(Dictionary<string, string[]> Errors) : Creat
 
 /// <summary>The input was valid, but no room has that id (BOOK-06).</summary>
 public sealed record RoomNotFound(int RoomId) : CreateBookingResult;
+
+/// <summary>The time overlaps another booking for the same room (BOOK-07).</summary>
+public sealed record BookingConflict(int RoomId) : CreateBookingResult;

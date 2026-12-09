@@ -40,6 +40,10 @@ public static class BookingEndpoints
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Room not found",
                 detail: $"Room {notFound.RoomId} does not exist."),
+            BookingConflict conflict => Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Booking conflict",
+                detail: $"Room {conflict.RoomId} is already booked for part of this time."),
             _ => throw new UnreachableException($"Unknown result: {result}"),
         };
     }

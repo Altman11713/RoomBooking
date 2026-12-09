@@ -23,6 +23,16 @@ public class BookingService(RoomBookingDbContext db, TimeProvider time)
             return new RoomNotFound(input.RoomId);
         }
 
+        // Load the room's bookings and check each one in memory, so the overlap rule
+        // lives only in TimeRange.Overlaps and SQLite never compares times (D-020).
+        var roomBookings = await db.Bookings
+            .Where(booking => booking.RoomId == input.RoomId)
+            .ToListAsync(cancellationToken);
+        if (roomBookings.Any(booking => new TimeRange(booking.Start, booking.End).Overlaps(input.Time)))
+        {
+            return new BookingConflict(input.RoomId);
+        }
+
         var booking = new Booking
         {
             Id = Guid.NewGuid(),

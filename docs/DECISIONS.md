@@ -225,3 +225,23 @@ Returning `IResult` would put HTTP into the rules, and exceptions would hide
 ordinary outcomes in control flow that's hard to follow. With records, the
 service says what happened, the endpoint decides how that looks over HTTP,
 and each new rule adds one record and one line in the `switch`.
+
+## D-020 Conflicts are found in memory, with `TimeRange.Overlaps`
+
+To check a new booking, the service loads every booking for the same room
+and asks `TimeRange.Overlaps` about each one. We also considered putting the
+overlap condition in the database query, so that SQLite returns only the
+bookings that clash.
+
+`CLAUDE.md` says the overlap check exists in one place only. A query would
+repeat the same comparison in a second form, and the two could drift apart.
+SQLite also can't compare `DateTimeOffset` values in SQL, so the query would
+need the times stored differently, for example as ticks through a value
+converter. Loading the room's bookings avoids both.
+
+The cost is that the work grows with the number of bookings a room has ever
+had, since nothing is deleted except by cancelling. That's fine at this
+size. If it ever matters, the query could first narrow the list down (for
+example, to bookings that end after the new one starts) once times are
+stored in a form SQLite can compare, with `TimeRange.Overlaps` still making
+the final call.

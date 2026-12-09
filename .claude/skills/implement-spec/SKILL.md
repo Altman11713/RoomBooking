@@ -26,7 +26,10 @@ given, build every rule that doesn't have a test yet.
    `tests/RoomBooking.Tests/Api`.
 2. **Watch it fail**, and check it fails for the reason you expect.
 3. **Make it pass** with as little code as you can, following `CLAUDE.md`.
-4. **Run everything**: `dotnet build` (with zero warnings) and `dotnet test`.
+4. **Run everything**: `dotnet build` (with zero warnings), `dotnet test`
+   and `dotnet format --verify-no-changes`. The format check catches a few
+   style rules the build doesn't, such as the blank line between groups of
+   usings.
 5. **Explain** the core of what changed, then suggest a commit message.
    Don't commit until I say OK.
 

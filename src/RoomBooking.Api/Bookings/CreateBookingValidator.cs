@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace RoomBooking.Api.Bookings;
 
 /// <summary>
@@ -6,6 +9,23 @@ namespace RoomBooking.Api.Bookings;
 /// </summary>
 public static class CreateBookingValidator
 {
+    // Times are checked in two layers (BOOK-03, "How times work" in the spec, D-016).
+    //
+    // 1. The shape, character by character: yyyy-MM-ddTHH:mm:ss, then optionally a point
+    //    and one to seven digits (D-015), then Z or ±hh:mm. [0-9] rather than \d, which
+    //    also matches other scripts' digits; \z rather than $, which allows a final newline.
+    private static readonly Regex IsoTimeWithOffsetShape = new(
+        @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?(Z|[+-][0-9]{2}:[0-9]{2})\z",
+        RegexOptions.CultureInvariant);
+
+    // 2. The values: a real date and time, and an offset .NET can hold. These formats
+    //    alone are too lenient: zzz also accepts +0100, and .FFFFFFF accepts a bare point.
+    private static readonly string[] IsoFormatsWithOffset =
+    [
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
+    ];
+
     /// <summary>
     /// Returns the errors per field, keyed by the JSON property name. Empty when the
     /// request is valid.
@@ -19,6 +39,31 @@ public static class CreateBookingValidator
             errors["roomId"] = ["RoomId is required."];
         }
 
+        CheckTime(request.Start, "start", "Start", errors);
+        CheckTime(request.End, "end", "End", errors);
+
         return errors;
+    }
+
+    private static DateTimeOffset? CheckTime(
+        string? value, string field, string label, Dictionary<string, string[]> errors)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            errors[field] = [$"{label} is required."];
+            return null;
+        }
+
+        // AssumeUniversal makes the 'Z' format mean UTC. It never applies to a time
+        // without an offset, because the shape check has already refused those.
+        if (!IsoTimeWithOffsetShape.IsMatch(value)
+            || !DateTimeOffset.TryParseExact(
+                value, IsoFormatsWithOffset, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time))
+        {
+            errors[field] = [$"{label} must be an ISO 8601 time with an offset, for example 2026-12-10T10:00:00+01:00."];
+            return null;
+        }
+
+        return time;
     }
 }

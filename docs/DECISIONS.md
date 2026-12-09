@@ -172,3 +172,17 @@ The other options were accepting any number of digits and rounding, or
 cutting off the extra ones. But .NET's `DateTimeOffset` holds at most seven
 digits (100 nanoseconds), so a longer time couldn't be "kept exactly as
 sent". Refusing it is honest and matches "refused rather than guessed at".
+
+## D-016 Times are checked by shape first, then parsed
+
+A time from the client is checked twice. A regular expression checks its
+shape against the spec's format, character by character. Then
+`DateTimeOffset.TryParseExact` checks that the values are real: no 30
+February, no hour 25, and an offset .NET can hold.
+
+We started with `TryParseExact` alone, but the tests showed it's more
+lenient than its name suggests: it accepts `+0100` as an offset (no colon)
+and a point with no digits after it (`10:00:00.`). We also considered
+writing a parser by hand, or accepting the leniency and changing the spec.
+The regular expression reads like the spec's own description of the format,
+and the parser still does the calendar maths we shouldn't write ourselves.

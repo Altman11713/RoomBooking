@@ -26,6 +26,60 @@ public class CreateBookingValidatorTests
         Assert.Equal(["roomId"], errors.Keys);
     }
 
+    // Acceptance cases 15, 16, 17 and 47, plus a missing start and other formats the spec rules out.
+    [Theory]
+    [Trait("Spec", "BOOK-03")]
+    [InlineData(null)]                             // missing
+    [InlineData("")]                               // empty
+    [InlineData("2026-12-10T11:00:00")]            // no offset (case 15)
+    [InlineData("tomorrow")]                       // not a time (case 16)
+    [InlineData("12/10/2026 11:00 +01:00")]        // not ISO 8601 (case 17)
+    [InlineData("2026-12-10T10:00:00.12345678Z")]  // eight digits after the point (case 47)
+    [InlineData("2026-12-10T10:00Z")]              // no seconds
+    [InlineData("2026-12-10 10:00:00Z")]           // space instead of T
+    [InlineData("2026-12-10T10:00:00+0100")]       // offset without a colon
+    [InlineData("2026-12-10T10:00:00.Z")]          // a point with no digits after it
+    [InlineData("2026-02-30T10:00:00Z")]           // right shape, but no such day
+    public void Validate_StartMissingOrNotIsoWithOffset_ReturnsErrorOnStart(string? start)
+    {
+        var request = ValidRequest() with { Start = start };
+
+        var errors = CreateBookingValidator.Validate(request);
+
+        Assert.Equal(["start"], errors.Keys);
+    }
+
+    // Acceptance case 18, plus an end without an offset.
+    [Theory]
+    [Trait("Spec", "BOOK-03")]
+    [InlineData(null)]                   // missing (case 18)
+    [InlineData("2026-12-10T11:00:00")]  // no offset
+    public void Validate_EndMissingOrNotIsoWithOffset_ReturnsErrorOnEnd(string? end)
+    {
+        var request = ValidRequest() with { End = end };
+
+        var errors = CreateBookingValidator.Validate(request);
+
+        Assert.Equal(["end"], errors.Keys);
+    }
+
+    // Every way the spec allows to write a start of 10:00Z.
+    [Theory]
+    [Trait("Spec", "BOOK-03")]
+    [InlineData("2026-12-10T10:00:00Z")]          // UTC
+    [InlineData("2026-12-10T11:00:00+01:00")]     // positive offset
+    [InlineData("2026-12-10T05:00:00-05:00")]     // negative offset
+    [InlineData("2026-12-10T10:00:00.5Z")]        // one digit after the point (case 11)
+    [InlineData("2026-12-10T10:00:00.1234567Z")]  // seven digits, the most allowed
+    public void Validate_StartIsoWithOffset_ReturnsNoErrors(string start)
+    {
+        var request = ValidRequest() with { Start = start };
+
+        var errors = CreateBookingValidator.Validate(request);
+
+        Assert.Empty(errors);
+    }
+
     // A request that passes every check. Each test changes only the field it is about.
     private static CreateBookingRequest ValidRequest() =>
         new(RoomId: 1, Start: "2026-12-10T10:00:00Z", End: "2026-12-10T11:00:00Z", BookedBy: "Anna");

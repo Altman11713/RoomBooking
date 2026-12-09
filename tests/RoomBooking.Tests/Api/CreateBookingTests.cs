@@ -133,6 +133,39 @@ public class CreateBookingTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("Florin", stored.BookedBy);
     }
 
+    // Acceptance case 25, plus the ids just below and just above the seeded rooms (1 to 4).
+    [Theory]
+    [Trait("Spec", "BOOK-06")]
+    [InlineData(99)]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task CreateBooking_UnknownRoom_Returns404RoomNotFound(int roomId)
+    {
+        var body = $$"""{ "roomId": {{roomId}}, "start": "2026-12-10T15:00:00Z", "end": "2026-12-10T16:00:00Z", "bookedBy": "Anna" }""";
+
+        var response = await PostBookingAsync(body);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Room not found", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal($"Room {roomId} does not exist.", problem.RootElement.GetProperty("detail").GetString());
+    }
+
+    // Every seeded room can be booked. Room 1 is covered by the tests above.
+    [Theory]
+    [Trait("Spec", "BOOK-06")]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task CreateBooking_SeededRoom_Returns201(int roomId)
+    {
+        var body = $$"""{ "roomId": {{roomId}}, "start": "2026-12-10T15:00:00Z", "end": "2026-12-10T16:00:00Z", "bookedBy": "Anna" }""";
+
+        var response = await PostBookingAsync(body);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
     // A moment on 2026-12-10 in UTC, from a time like "09:30".
     private static DateTimeOffset At(string time) =>
         DateTimeOffset.Parse($"2026-12-10T{time}:00Z", CultureInfo.InvariantCulture);

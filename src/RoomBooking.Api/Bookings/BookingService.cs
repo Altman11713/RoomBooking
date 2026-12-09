@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 using RoomBooking.Api.Data;
 
 namespace RoomBooking.Api.Bookings;
@@ -13,6 +15,12 @@ public class BookingService(RoomBookingDbContext db, TimeProvider time)
         if (!CreateBookingValidator.TryValidate(request, now, out var input, out var errors))
         {
             return new BookingInvalid(errors);
+        }
+
+        // Only after the input checks: bad input gives 400 even for an unknown room (BOOK-13).
+        if (!await db.Rooms.AnyAsync(room => room.Id == input.RoomId, cancellationToken))
+        {
+            return new RoomNotFound(input.RoomId);
         }
 
         var booking = new Booking

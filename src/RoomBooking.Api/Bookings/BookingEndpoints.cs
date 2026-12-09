@@ -20,6 +20,10 @@ public static class BookingEndpoints
         {
             BookingCreated created => Results.Created($"/bookings/{created.Booking.Id}", created.Booking),
             BookingInvalid invalid => Results.ValidationProblem(invalid.Errors),
+            RoomNotFound notFound => Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Room not found",
+                detail: $"Room {notFound.RoomId} does not exist."),
             _ => throw new UnreachableException($"Unknown result: {result}"),
         };
     }

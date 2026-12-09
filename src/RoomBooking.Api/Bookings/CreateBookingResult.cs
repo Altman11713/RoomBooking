@@ -11,3 +11,6 @@ public sealed record BookingCreated(BookingResponse Booking) : CreateBookingResu
 
 /// <summary>The input broke one or more of BOOK-01 to BOOK-05.</summary>
 public sealed record BookingInvalid(Dictionary<string, string[]> Errors) : CreateBookingResult;
+
+/// <summary>The input was valid, but no room has that id (BOOK-06).</summary>
+public sealed record RoomNotFound(int RoomId) : CreateBookingResult;

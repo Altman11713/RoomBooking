@@ -84,7 +84,8 @@ The rooms:
   digits, which is as precise as .NET goes), then `Z` or `±hh:mm`. For example, `2026-12-10T10:00:00+01:00`. Anything else is
   refused rather than guessed at. That includes a time with no offset, and
   any format that depends on the server's language settings. See D-002.
-- Fractions of a second are kept exactly as sent.
+- Fractions of a second are kept to the precision they were sent with.
+  Trailing zeros may be dropped, so `.50` comes back as `.5`.
 - Times are compared as moments in time, whatever offset they came with.
   They're stored in UTC and sent back in UTC with a `Z`, for example
   `2026-12-10T09:00:00Z`.

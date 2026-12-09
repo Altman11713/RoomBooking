@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 
 using RoomBooking.Api.Bookings;
+using RoomBooking.Api.Common;
 using RoomBooking.Api.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,7 +20,12 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 // A number sent as a string, such as "roomId": "1", is the wrong JSON type (BOOK-15).
 // The web defaults would quietly accept it.
 builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
+{
+    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+
+    // Times go out in UTC with a Z, not +00:00 (BOOK-10).
+    options.SerializerOptions.Converters.Add(new UtcDateTimeOffsetJsonConverter());
+});
 
 builder.Services.AddSingleton(TimeProvider.System);
 

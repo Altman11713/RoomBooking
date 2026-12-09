@@ -245,3 +245,23 @@ size. If it ever matters, the query could first narrow the list down (for
 example, to bookings that end after the new one starts) once times are
 stored in a form SQLite can compare, with `TimeRange.Overlaps` still making
 the final call.
+
+## D-021 A JSON converter writes UTC times with `Z`
+
+One small converter, `UtcDateTimeOffsetJsonConverter`, is registered for the
+whole API. It writes every `DateTimeOffset` in UTC as
+`yyyy-MM-ddTHH:mm:ss.FFFFFFFZ`, so `createdAt` gets the same treatment as
+`start` and `end`. We also considered formatting the times as strings inside
+`BookingResponse`, or returning `DateTime` values in UTC, which
+System.Text.Json already writes with a `Z`.
+
+On its own, System.Text.Json writes a UTC `DateTimeOffset` as `+00:00`, and
+BOOK-10 asks for `Z`. Strings in the response would lose the information
+that these fields are times, and `DateTime` would break the `CLAUDE.md` rule
+that times are `DateTimeOffset`. The converter fixes the output in one
+place.
+
+`FFFFFFF` keeps up to seven digits after the point but drops trailing zeros,
+so `.50` comes back as `.5`. Keeping the exact digits would mean storing the
+original text, so we changed the spec instead: fractions are now "kept to
+the precision they were sent with", and trailing zeros may be dropped.

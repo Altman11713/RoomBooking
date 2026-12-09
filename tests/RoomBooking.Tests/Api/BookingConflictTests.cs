@@ -61,6 +61,16 @@ public class BookingConflictTests(ApiFactoryWithBookingA factory) : IClassFixtur
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
+    // Acceptance case 9: 10:30–11:00 at +01:00 is 09:30–10:00Z, inside A.
+    [Fact]
+    [Trait("Spec", "BOOK-10")]
+    public async Task CreateBooking_OverlapWrittenWithOtherOffset_Returns409()
+    {
+        var response = await PostBookingAsync(1, "2026-12-10T10:30:00+01:00", "2026-12-10T11:00:00+01:00");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
     private async Task<HttpResponseMessage> PostBookingAsync(int roomId, string start, string end, string bookedBy = "Bob")
     {
         var body = $$"""{ "roomId": {{roomId}}, "start": "{{start}}", "end": "{{end}}", "bookedBy": "{{bookedBy}}" }""";

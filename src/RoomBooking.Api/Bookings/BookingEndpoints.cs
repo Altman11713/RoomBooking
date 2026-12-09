@@ -42,12 +42,7 @@ public static class BookingEndpoints
     {
         var booking = await bookings.GetAsync(id, cancellationToken);
 
-        return booking is null
-            ? Results.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Booking not found",
-                detail: $"Booking {id} does not exist.")
-            : Results.Ok(booking);
+        return booking is null ? BookingNotFoundProblem(id) : Results.Ok(booking);
     }
 
     private static async Task<IResult> ListRoomBookingsAsync(
@@ -61,9 +56,17 @@ public static class BookingEndpoints
     private static async Task<IResult> CancelBookingAsync(
         Guid id, BookingService bookings, CancellationToken cancellationToken)
     {
-        await bookings.CancelAsync(id, cancellationToken);
-        return Results.NoContent();
+        var cancelled = await bookings.CancelAsync(id, cancellationToken);
+
+        return cancelled ? Results.NoContent() : BookingNotFoundProblem(id);
     }
+
+    // The same 404 for reading a booking (BOOK-14) and cancelling one (CANCEL-02).
+    private static IResult BookingNotFoundProblem(Guid id) =>
+        Results.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Booking not found",
+            detail: $"Booking {id} does not exist.");
 
     // The same 404 for creating a booking (BOOK-06) and listing a room's bookings (LIST-02).
     private static IResult RoomNotFoundProblem(int roomId) =>

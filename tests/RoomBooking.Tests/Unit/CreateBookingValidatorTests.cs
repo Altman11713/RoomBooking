@@ -191,6 +191,46 @@ public class CreateBookingValidatorTests
         Assert.Empty(errors);
     }
 
+    // Step 1 of BOOK-13: all field errors come back together, not just the first.
+    [Fact]
+    [Trait("Spec", "BOOK-13")]
+    public void Validate_EveryFieldInvalid_ReturnsAllErrorsTogether()
+    {
+        var request = new CreateBookingRequest(RoomId: null, Start: "tomorrow", End: "2026-12-10T11:00:00", BookedBy: "");
+
+        var errors = Validate(request);
+
+        Assert.Equal(["bookedBy", "end", "roomId", "start"], errors.Keys.Order(StringComparer.Ordinal));
+    }
+
+    // Acceptance case 28: a start that can't be read is not compared with end or now.
+    [Fact]
+    [Trait("Spec", "BOOK-13")]
+    public void Validate_StartUnreadable_SkipsTimeComparisons()
+    {
+        var request = ValidRequest() with { Start = "tomorrow", End = "2026-12-10T10:00:00Z", BookedBy = "" };
+
+        var errors = Validate(request);
+
+        Assert.Equal(["bookedBy", "start"], errors.Keys.Order(StringComparer.Ordinal));
+        Assert.StartsWith("Start must be an ISO 8601 time", Assert.Single(errors["start"]), StringComparison.Ordinal);
+    }
+
+    // The mirror of case 28: an end that can't be read skips BOOK-02, but the start is
+    // still checked against now (BOOK-04).
+    [Fact]
+    [Trait("Spec", "BOOK-13")]
+    public void Validate_EndUnreadable_StillChecksStartAgainstNow()
+    {
+        var request = ValidRequest() with { Start = "2026-12-10T07:00:00Z", End = "tomorrow" };
+
+        var errors = Validate(request);
+
+        Assert.Equal(["end", "start"], errors.Keys.Order(StringComparer.Ordinal));
+        Assert.StartsWith("End must be an ISO 8601 time", Assert.Single(errors["end"]), StringComparison.Ordinal);
+        Assert.Equal("Start must not be in the past.", Assert.Single(errors["start"]));
+    }
+
     // The "now" of the spec's acceptance cases.
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 8, 0, 0, TimeSpan.Zero);
 

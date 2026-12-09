@@ -66,6 +66,19 @@ public class CreateBookingTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.NotEqual(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // Acceptance case 26: input errors (step 1) win over an unknown room (step 2).
+    [Fact]
+    [Trait("Spec", "BOOK-13")]
+    public async Task CreateBooking_UnknownRoomAndInvalidInput_Returns400NotRoomNotFound()
+    {
+        const string body = """{ "roomId": 99, "start": "2026-12-10T11:00:00Z", "end": "2026-12-10T10:00:00Z", "bookedBy": "" }""";
+
+        var response = await PostBookingAsync(body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["bookedBy", "end"], (await ErrorFieldsAsync(response)).Order(StringComparer.Ordinal));
+    }
+
     private async Task<HttpResponseMessage> PostBookingAsync(string body)
     {
         using var content = new StringContent(body, Encoding.UTF8, "application/json");

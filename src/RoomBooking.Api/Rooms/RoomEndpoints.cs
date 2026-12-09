@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http.HttpResults;
+
 namespace RoomBooking.Api.Rooms;
 
 public static class RoomEndpoints
@@ -8,6 +10,7 @@ public static class RoomEndpoints
         return app;
     }
 
-    private static async Task<IResult> ListRoomsAsync(RoomService rooms, CancellationToken cancellationToken) =>
-        Results.Ok(await rooms.ListAsync(cancellationToken));
+    // A typed result, so Swagger shows the shape of the list (D-026).
+    private static async Task<Ok<List<RoomResponse>>> ListRoomsAsync(RoomService rooms, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await rooms.ListAsync(cancellationToken));
 }

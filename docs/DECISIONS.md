@@ -331,3 +331,20 @@ turned it into a 400 to match.
 415 is the correct HTTP status for "I don't accept that format", and it
 tells the client exactly what's wrong. Changing it would take extra code to
 hide useful information, so the spec now names it.
+
+## D-026 Endpoints return typed results, so Swagger shows every response
+
+The endpoints used to return `IResult`, which tells the framework nothing
+about what can come back, so Swagger showed every endpoint with a single
+"200 OK" and no body. Now each endpoint's return type lists its possible
+results, such as `Results<Ok<BookingResponse>, ProblemHttpResult>`, and the
+framework reads the success responses and their shapes from that. A problem
+result doesn't have a fixed status code, so each route also names the
+problem codes it can give with `ProducesProblem`. A test reads the OpenAPI
+document and checks every endpoint against the spec.
+
+We considered leaving `IResult` and describing every response by hand with
+`Produces<T>(...)` on each route. That keeps the descriptions apart from the
+code that sends the responses, so the two can drift. With typed results, the
+compiler checks that an endpoint only returns what its type says. The API
+itself behaves exactly as before.
